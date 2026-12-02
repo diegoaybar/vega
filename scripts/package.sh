@@ -45,6 +45,7 @@ if [ "$identity" = "-" ]; then
 else
     sign_flags="--force --sign $identity --options runtime --timestamp --entitlements assets/Vega.entitlements"
 fi
+xattr -cr "$app"
 find "$app/Contents/Frameworks" -name '*.dylib' -exec codesign $sign_flags {} \;
 codesign $sign_flags "$app"
 codesign --verify --deep --strict "$app"

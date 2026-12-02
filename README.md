@@ -20,10 +20,20 @@ player.
 * **Subtitles.** External subtitle and audio URLs load automatically, with a
   menu for size and delay, an option to add a subtitle file, and a full style
   editor in Settings.
+* **Translated subtitles.** Apple's on-device Translation (macOS 26+) can
+  replace the subtitle or show the translation under the original. Nothing
+  leaves the Mac.
+* **Learn Japanese.** With a Japanese track loaded, a clickable line with
+  furigana and romaji sits above the normal subtitles. Click a word for its
+  JMdict meanings, conjugation and a translation of the line; playback pauses
+  while the card is open.
+* **Anime plugin.** Recognises the series on AniList, adds Opening/Ending
+  chapters from AniSkip (so Skip Intro works), and can fetch Japanese subtitles
+  from Jimaku.
 * **HDR.** PQ and HLG video is shown in EDR on displays that support it, and
   tone-mapped everywhere else.
 * **Settings window** (⌘,): language, quality preset, HDR, subtitle style,
-  preferred languages, updates.
+  preferred languages, translation and study options, updates.
 * **7 languages:** English, Español, Português, Français, Deutsch, 日本語, 简体中文.
 * **Updates itself** from GitHub Releases (checked once a day, installed on
   quit or restart).
@@ -63,7 +73,10 @@ sh scripts/package.sh          # target/Vega.app (links Homebrew's libmpv)
 sh scripts/package.sh --dist   # self-contained app + dmg + zip in dist/ (needs dylibbundler)
 ```
 
-Set `MPV_LIB_DIR` if libmpv is somewhere unusual.
+Set `MPV_LIB_DIR` if libmpv is somewhere unusual. Building needs the Xcode
+Command Line Tools with the macOS 26 SDK: `swift/Translate.swift` is compiled
+into a small static library, because Apple's Translation framework has no C or
+Objective-C API.
 
 ## Keys
 
@@ -109,5 +122,9 @@ automatically.
 
 ## License
 
-GPL-3.0-or-later. Vega links libmpv and takes ideas from IINA. The website
+GPL-3.0-or-later. Vega links libmpv and takes ideas from IINA.
+The Japanese dictionary is [JMdict](https://www.edrdg.org/jmdict/j_jmdict.html)
+by the Electronic Dictionary Research and Development Group (CC BY-SA 4.0),
+downloaded on first use. Anime data comes from [AniList](https://anilist.co),
+[AniSkip](https://aniskip.com) and [Jimaku](https://jimaku.cc). The website
 uses MIT-licensed assets from [taste-skill](https://github.com/Leonxlnx/taste-skill).

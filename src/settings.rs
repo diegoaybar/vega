@@ -21,7 +21,86 @@ pub struct Settings {
     pub sub_bold: bool,
     pub sub_position: u32,
     pub sub_override_ass: bool,
+    pub translate: TranslateMode,
+    pub translate_to: String,
+    pub study: bool,
+    pub study_script: StudyScript,
+    pub study_pause: bool,
+    pub jimaku_key: String,
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TranslateMode {
+    Off,
+    Replace,
+    Both,
+}
+
+impl TranslateMode {
+    pub const ALL: [TranslateMode; 3] = [TranslateMode::Off, TranslateMode::Replace, TranslateMode::Both];
+
+    fn key(self) -> &'static str {
+        match self {
+            TranslateMode::Off => "off",
+            TranslateMode::Replace => "show",
+            TranslateMode::Both => "both",
+        }
+    }
+
+    fn parse(v: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|m| m.key() == v)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StudyScript {
+    Furigana,
+    FuriganaRomaji,
+    Kana,
+    Romaji,
+}
+
+impl StudyScript {
+    pub const ALL: [StudyScript; 4] =
+        [StudyScript::Furigana, StudyScript::FuriganaRomaji, StudyScript::Kana, StudyScript::Romaji];
+
+    fn key(self) -> &'static str {
+        match self {
+            StudyScript::Furigana => "furigana",
+            StudyScript::FuriganaRomaji => "furigana-romaji",
+            StudyScript::Kana => "kana",
+            StudyScript::Romaji => "romaji",
+        }
+    }
+
+    fn parse(v: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|m| m.key() == v)
+    }
+}
+
+/// Languages offered for subtitle translation (Apple Translation codes).
+pub const TRANSLATE_LANGUAGES: &[(&str, &str)] = &[
+    ("en", "English"),
+    ("es", "Español"),
+    ("pt", "Português"),
+    ("fr", "Français"),
+    ("de", "Deutsch"),
+    ("it", "Italiano"),
+    ("nl", "Nederlands"),
+    ("pl", "Polski"),
+    ("ru", "Русский"),
+    ("uk", "Українська"),
+    ("tr", "Türkçe"),
+    ("ar", "العربية"),
+    ("hi", "हिन्दी"),
+    ("id", "Bahasa Indonesia"),
+    ("th", "ไทย"),
+    ("vi", "Tiếng Việt"),
+    ("ja", "日本語"),
+    ("ko", "한국어"),
+    ("zh-Hans", "简体中文"),
+    ("zh-Hant", "繁體中文"),
+];
 
 impl Default for Settings {
     fn default() -> Self {
@@ -41,6 +120,12 @@ impl Default for Settings {
             sub_bold: true,
             sub_position: 100,
             sub_override_ass: false,
+            translate: TranslateMode::Off,
+            translate_to: "auto".into(),
+            study: false,
+            study_script: StudyScript::Furigana,
+            study_pause: true,
+            jimaku_key: String::new(),
         }
     }
 }
@@ -118,6 +203,12 @@ impl Settings {
                     s.sub_position = value.parse().map(|v: u32| v.clamp(50, 100)).unwrap_or(s.sub_position)
                 }
                 "sub-override-ass" => s.sub_override_ass = parse_bool(value).unwrap_or(s.sub_override_ass),
+                "translate" => s.translate = TranslateMode::parse(value).unwrap_or(s.translate),
+                "translate-to" if !value.is_empty() => s.translate_to = value.to_owned(),
+                "study" => s.study = parse_bool(value).unwrap_or(s.study),
+                "study-script" => s.study_script = StudyScript::parse(value).unwrap_or(s.study_script),
+                "study-pause" => s.study_pause = parse_bool(value).unwrap_or(s.study_pause),
+                "jimaku-key" => s.jimaku_key = value.chars().filter(|c| c.is_ascii_graphic()).collect(),
                 _ => {}
             }
         }
@@ -129,7 +220,8 @@ impl Settings {
             "# Written by Vega's Settings window. mpv.conf and command-line options override these.\n\
              language={}\nquality={}\nhdr={}\nauto-update={}\nclick-to-pause={}\n\
              sub-languages={}\naudio-languages={}\nsub-font={}\nsub-size={}\nsub-color={}\n\
-             sub-outline={}\nsub-background={}\nsub-bold={}\nsub-position={}\nsub-override-ass={}\n",
+             sub-outline={}\nsub-background={}\nsub-bold={}\nsub-position={}\nsub-override-ass={}\n\
+             translate={}\ntranslate-to={}\nstudy={}\nstudy-script={}\nstudy-pause={}\njimaku-key={}\n",
             self.language,
             quality_key(self.quality),
             yes_no(self.hdr),
@@ -145,6 +237,12 @@ impl Settings {
             yes_no(self.sub_bold),
             self.sub_position,
             yes_no(self.sub_override_ass),
+            self.translate.key(),
+            self.translate_to,
+            yes_no(self.study),
+            self.study_script.key(),
+            yes_no(self.study_pause),
+            self.jimaku_key,
         )
     }
 
@@ -191,11 +289,19 @@ mod tests {
 
     #[test]
     fn round_trip() {
-        let mut s = Settings::default();
-        s.quality = Quality::High;
-        s.sub_languages = "en, es".into();
-        s.sub_background = true;
-        s.sub_color = "#FFEE00".into();
+        let s = Settings {
+            quality: Quality::High,
+            sub_languages: "en, es".into(),
+            sub_background: true,
+            sub_color: "#FFEE00".into(),
+            translate: TranslateMode::Both,
+            translate_to: "zh-Hans".into(),
+            study: true,
+            study_script: StudyScript::Romaji,
+            study_pause: false,
+            jimaku_key: "abc123".into(),
+            ..Default::default()
+        };
         assert_eq!(Settings::parse(&s.serialize()), s);
     }
 

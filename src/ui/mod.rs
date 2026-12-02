@@ -5,6 +5,7 @@ mod menu;
 mod nowplaying;
 mod plugins;
 mod settings_window;
+mod study;
 mod widgets;
 
 use std::cell::{Cell, OnceCell, RefCell};

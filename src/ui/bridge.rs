@@ -2,7 +2,8 @@ use objc2::rc::{Allocated, Retained};
 use objc2::runtime::{AnyObject, NSObject, NSObjectProtocol, ProtocolObject};
 use objc2::{define_class, msg_send, ClassType, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
-    NSApplication, NSApplicationDelegate, NSEvent, NSMenuItem, NSResponder, NSTrackingArea, NSView, NSWindowDelegate,
+    NSApplication, NSApplicationDelegate, NSEvent, NSMenuItem, NSPopoverDelegate, NSResponder, NSTrackingArea, NSView,
+    NSWindowDelegate,
 };
 use objc2_foundation::{NSArray, NSNotification, NSPoint, NSRect, NSSize, NSString, NSURL};
 
@@ -82,7 +83,24 @@ define_class!(
         }
     }
 
+    unsafe impl NSPopoverDelegate for Bridge {
+        #[unsafe(method(popoverDidClose:))]
+        fn popover_did_close(&self, _n: &NSNotification) {
+            with_controller(|c| c.study_popover_closed());
+        }
+    }
+
     impl Bridge {
+        #[unsafe(method(studyLookUp:))]
+        fn study_look_up(&self, _sender: Option<&AnyObject>) {
+            with_controller(|c| c.study_look_up());
+        }
+
+        #[unsafe(method(studyCopy:))]
+        fn study_copy(&self, _sender: Option<&AnyObject>) {
+            with_controller(|c| c.study_copy());
+        }
+
         #[unsafe(method(togglePlay:))]
         fn toggle_play(&self, _sender: Option<&AnyObject>) {
             with_controller(|c| c.toggle_pause());

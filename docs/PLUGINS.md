@@ -64,6 +64,9 @@ mp.commandv("script-message", "vega", "button-add", "hello", "hand.wave",
 | --- | --- |
 | `user-data/vega/version` | Vega version |
 | `user-data/vega/controls-visible` | `yes` / `no`, observable |
+| `user-data/vega/study` | `yes` while the Japanese study line is on |
+| `user-data/vega/cache-dir` | a folder plugins may write downloads to |
+| `user-data/vega/anime` | set by the anime plugin: JSON with `title`, `anilist_id`, `mal_id`, `episode`, `url` |
 
 ## Managing plugins
 
@@ -74,6 +77,17 @@ vega plugins enable id
 vega plugins path        # print the plugins folder
 vega --vega-plugins=no file.mkv   # run once without plugins
 ```
+
+### Bundled plugins
+
+* `chapter-skip`: Skip Intro / Skip Credits buttons for named chapters.
+* `anime`: matches the file name against AniList, shows a toast with the
+  series and episode, adds Opening/Ending/Recap chapters from AniSkip when the
+  file has none, and, when the study line is on and the file has no Japanese
+  track, downloads one from Jimaku (needs a free API key in
+  Settings → Learning). Script messages: `open-anilist`, `show-info`.
+
+Bundled plugins are installed once; deleting one keeps it deleted.
 
 The bundled example is `plugins/chapter-skip`. Install it with:
 

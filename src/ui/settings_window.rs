@@ -9,7 +9,7 @@ use objc2_foundation::NSString;
 
 use crate::config::Quality;
 use crate::i18n::{tr, LANGUAGES, T};
-use crate::settings::{normalize_color, Settings, SUB_FONTS};
+use crate::settings::{normalize_color, Settings, StudyScript, TranslateMode, SUB_FONTS, TRANSLATE_LANGUAGES};
 use crate::ui::widgets::{rect, system_font, PassView, WEIGHT_REGULAR};
 
 const WIDTH: f64 = 560.0;
@@ -36,6 +36,12 @@ pub struct SettingsWindow {
     sub_bold: Retained<NSButton>,
     sub_position: Retained<NSSlider>,
     sub_override: Retained<NSButton>,
+    translate: Retained<NSPopUpButton>,
+    translate_to: Retained<NSPopUpButton>,
+    study: Retained<NSButton>,
+    study_script: Retained<NSPopUpButton>,
+    study_pause: Retained<NSButton>,
+    jimaku_key: Retained<NSTextField>,
     restart_note: Retained<NSTextField>,
     initial_language: String,
 }
@@ -102,6 +108,20 @@ impl<'a> Form<'a> {
         let field = NSTextField::initWithFrame(NSTextField::alloc(self.mtm), rect(0.0, 0.0, 10.0, 10.0));
         field.setStringValue(&NSString::from_str(value));
         field.setPlaceholderString(Some(&NSString::from_str(placeholder)));
+        connect(&field, self.target);
+        self.place(&field, 260.0, 24.0);
+        field
+    }
+
+    fn secret(&mut self, label: &str, value: &str) -> Retained<NSTextField> {
+        self.label(label);
+        let field: Retained<NSTextField> = unsafe {
+            let alloc = objc2_app_kit::NSSecureTextField::alloc(self.mtm);
+            let secure: Retained<objc2_app_kit::NSSecureTextField> =
+                msg_send![alloc, initWithFrame: rect(0.0, 0.0, 10.0, 10.0)];
+            Retained::into_super(secure)
+        };
+        field.setStringValue(&NSString::from_str(value));
         connect(&field, self.target);
         self.place(&field, 260.0, 24.0);
         field
@@ -201,9 +221,30 @@ impl SettingsWindow {
         let sub_background = subs.checkbox(tr(T::BackgroundBox), s.sub_background);
         let sub_override = subs.checkbox(tr(T::OverrideAss), s.sub_override_ass);
 
+        let mut learn = Form::new(mtm, target);
+        let translate_items = [tr(T::TranslateOff), tr(T::TranslateReplace), tr(T::TranslateBoth)];
+        let translate_index = TranslateMode::ALL.iter().position(|m| *m == s.translate).unwrap_or(0);
+        let translate = learn.popup(tr(T::TranslateSubtitles), &translate_items, translate_index);
+        let mut target_items: Vec<&str> = vec![tr(T::Automatic)];
+        target_items.extend(TRANSLATE_LANGUAGES.iter().map(|(_, name)| *name));
+        let target_index =
+            TRANSLATE_LANGUAGES.iter().position(|(c, _)| *c == s.translate_to).map(|i| i + 1).unwrap_or(0);
+        let translate_to = learn.popup(tr(T::TranslateTo), &target_items, target_index);
+        learn.note(tr(T::TranslationHint));
+        learn.y += 8.0;
+        let study = learn.checkbox(tr(T::StudyLine), s.study);
+        let script_items = [tr(T::ScriptFurigana), tr(T::ScriptFuriganaRomaji), tr(T::ScriptKana), tr(T::ScriptRomaji)];
+        let script_index = StudyScript::ALL.iter().position(|m| *m == s.study_script).unwrap_or(0);
+        let study_script = learn.popup(tr(T::StudyScript), &script_items, script_index);
+        let study_pause = learn.checkbox(tr(T::PauseOnLookup), s.study_pause);
+        learn.y += 8.0;
+        let jimaku_key = learn.secret(tr(T::JimakuKey), &s.jimaku_key);
+        learn.note(tr(T::JimakuHint));
+
         let tabs = NSTabView::initWithFrame(NSTabView::alloc(mtm), rect(0.0, 0.0, WIDTH, HEIGHT));
         tab(&tabs, tr(T::General), &general.view);
         tab(&tabs, tr(T::Subtitles), &subs.view);
+        tab(&tabs, tr(T::Learning), &learn.view);
         window.setContentView(Some(&tabs));
         window.center();
 
@@ -224,9 +265,22 @@ impl SettingsWindow {
             sub_bold,
             sub_position,
             sub_override,
+            translate,
+            translate_to,
+            study,
+            study_script,
+            study_pause,
+            jimaku_key,
             restart_note,
             initial_language: s.language.clone(),
         }
+    }
+
+    /// Mirrors changes made from the subtitle menu.
+    pub fn sync_learning(&self, s: &Settings) {
+        let translate = TranslateMode::ALL.iter().position(|m| *m == s.translate).unwrap_or(0);
+        self.translate.selectItemAtIndex(translate as isize);
+        self.study.setState(s.study.into());
     }
 
     pub fn show(&self) {
@@ -264,6 +318,24 @@ impl SettingsWindow {
             sub_bold: on(&self.sub_bold),
             sub_position: self.sub_position.doubleValue().round() as u32,
             sub_override_ass: on(&self.sub_override),
+            translate: TranslateMode::ALL
+                .get(self.translate.indexOfSelectedItem().max(0) as usize)
+                .copied()
+                .unwrap_or(TranslateMode::Off),
+            translate_to: match self.translate_to.indexOfSelectedItem() {
+                i if i <= 0 => "auto".to_owned(),
+                i => TRANSLATE_LANGUAGES
+                    .get(i as usize - 1)
+                    .map(|(c, _)| (*c).to_owned())
+                    .unwrap_or_else(|| "auto".into()),
+            },
+            study: on(&self.study),
+            study_script: StudyScript::ALL
+                .get(self.study_script.indexOfSelectedItem().max(0) as usize)
+                .copied()
+                .unwrap_or(StudyScript::Furigana),
+            study_pause: on(&self.study_pause),
+            jimaku_key: self.jimaku_key.stringValue().to_string().chars().filter(|c| c.is_ascii_graphic()).collect(),
         }
     }
 }

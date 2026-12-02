@@ -1,6 +1,7 @@
 mod cli;
 mod config;
 mod i18n;
+mod japanese;
 #[cfg(target_os = "macos")]
 mod mpv;
 #[cfg(target_os = "macos")]
@@ -8,6 +9,8 @@ mod render;
 mod settings;
 #[cfg(target_os = "macos")]
 mod sys;
+#[cfg(target_os = "macos")]
+mod translate;
 #[cfg(target_os = "macos")]
 mod ui;
 mod updater;

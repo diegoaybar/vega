@@ -1,0 +1,5 @@
+id = "anime"
+name = "Anime"
+version = "1.0"
+author = "Vega"
+description = "Recognizes anime with AniList, adds Opening/Ending chapters from AniSkip, and downloads Japanese subtitles from Jimaku for the study line"

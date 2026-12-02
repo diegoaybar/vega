@@ -37,6 +37,12 @@ use crate::ui::widgets::{
 };
 use crate::updater::{self, Release};
 
+#[path = "learning.rs"]
+mod learning;
+
+use crate::ui::study::StudyView;
+use learning::Learning;
+
 const PROP_PAUSE: u64 = 1;
 const PROP_DURATION: u64 = 2;
 const PROP_TITLE: u64 = 3;
@@ -61,6 +67,11 @@ const OBSERVED: &[(u64, &str, Format)] = &[
     (PROP_IDLE, "idle-active", Format::Flag),
     (PROP_CACHE_PAUSE, "paused-for-cache", Format::Flag),
     (PROP_SEEKING, "seeking", Format::Flag),
+    (learning::PROP_SUB_TEXT, "sub-text", Format::String),
+    (learning::PROP_SECONDARY_TEXT, "secondary-sub-text", Format::String),
+    (learning::PROP_TRACKS, "track-list/count", Format::Double),
+    (learning::PROP_SID, "sid", Format::String),
+    (learning::PROP_SECONDARY_SID, "secondary-sid", Format::String),
 ];
 
 const DEFAULT_OPTIONS: &[(&str, &str)] = &[
@@ -194,12 +205,14 @@ struct State {
     action: Option<ActionKind>,
     hdr_active: bool,
     drawable: (i32, i32),
+    view_size: (i64, i64),
     shutting_down: bool,
 }
 
 #[derive(Debug, Clone)]
 enum ActionKind {
     Mpv(String),
+    OpenUrl(String),
     DownloadUpdate,
     RestartToUpdate,
 }
@@ -217,6 +230,8 @@ const SUB_DELAY_LESS: isize = 3;
 const SUB_DELAY_MORE: isize = 4;
 const SUB_DELAY_RESET: isize = 5;
 const SUB_LOAD_FILE: isize = 6;
+const SUB_STUDY: isize = 7;
+const SUB_TRANSLATE: isize = 8;
 
 pub struct Controller {
     mtm: MainThreadMarker,
@@ -229,6 +244,8 @@ pub struct Controller {
     root: Retained<RootView>,
     video_view: Retained<NSView>,
     ui: Ui,
+    study_view: Retained<StudyView>,
+    learning: RefCell<Learning>,
     plugins_menu: Retained<NSMenu>,
     now_playing: Option<NowPlaying>,
     state: RefCell<State>,
@@ -276,12 +293,22 @@ fn configure_mpv(
     for (k, v) in settings.subtitle_options().into_iter().chain(settings.language_options()) {
         let _ = mpv.set_option(k, &v);
     }
+    if !settings.jimaku_key.is_empty() {
+        let _ = mpv.set_option("script-opts", &format!("anime-jimaku_key={}", settings.jimaku_key));
+    }
     let _ = mpv.set_option("config-dir", &paths.config_dir.to_string_lossy());
     let _ = mpv.set_option("config", "yes");
     if opts.load_plugins {
-        for plugin in discover_plugins(&paths.plugins_dir).into_iter().filter(|p| p.enabled) {
-            if let Err(e) = mpv.set_option("scripts-append", &plugin.dir.to_string_lossy()) {
-                eprintln!("vega: plugin {}: {e}", plugin.manifest.id);
+        // libmpv rejects the `-append` list suffix, so set the whole list at once
+        // (a later --script on the command line still appends to it).
+        let dirs: Vec<String> = discover_plugins(&paths.plugins_dir)
+            .into_iter()
+            .filter(|p| p.enabled)
+            .map(|p| p.dir.to_string_lossy().into_owned())
+            .collect();
+        if !dirs.is_empty() {
+            if let Err(e) = mpv.set_option("scripts", &dirs.join(":")) {
+                eprintln!("vega: plugins: {e}");
             }
         }
     }
@@ -303,6 +330,8 @@ fn configure_mpv(
         mpv.observe(*id, name, *format);
     }
     mpv.set_string("user-data/vega/version", env!("CARGO_PKG_VERSION"));
+    mpv.set_string("user-data/vega/cache-dir", &paths.data_dir.join("cache").to_string_lossy());
+    mpv.set_string("user-data/vega/study", if settings.study { "yes" } else { "no" });
     Ok(())
 }
 
@@ -494,6 +523,13 @@ impl Controller {
 
         let (window, root, video_view, layer) = build_window(mtm, &bridge);
         let ui = build_ui(mtm, &root, &bridge);
+        let study_view = StudyView::new(mtm);
+        study_view.setHidden(true);
+        root.addSubview_positioned_relativeTo(
+            &study_view,
+            objc2_app_kit::NSWindowOrderingMode::Below,
+            Some(&ui.container),
+        );
         window.center();
         window.makeKeyAndOrderFront(None);
         window.makeFirstResponder(Some(&root));
@@ -516,6 +552,8 @@ impl Controller {
             root,
             video_view,
             ui,
+            study_view,
+            learning: RefCell::new(Learning::default()),
             plugins_menu,
             now_playing,
             state: RefCell::new(State {
@@ -537,6 +575,9 @@ impl Controller {
         });
 
         controller.populate_plugins_menu();
+        if controller.settings.borrow().study {
+            controller.ensure_dictionary();
+        }
         unsafe { controller.mpv.set_wakeup_callback(on_mpv_wakeup, ptr::null_mut()) };
         controller.layout();
         if controller.opts.floating {
@@ -667,6 +708,9 @@ impl Controller {
     }
 
     fn property_changed(&self, id: u64, value: Value) {
+        if self.learning_property(id, &value) {
+            return;
+        }
         match id {
             PROP_PAUSE => {
                 let paused = value.as_bool();
@@ -953,6 +997,15 @@ impl Controller {
             ui.action.set_frame(rect(w - MARGIN - bw, br_y - 14.0 - 38.0, bw, 38.0));
             ui.action_button.setFrame(rect(0.0, 0.0, bw, 38.0));
         }
+        let resized = {
+            let mut s = self.state.borrow_mut();
+            let size = (w.round() as i64, h.round() as i64);
+            std::mem::replace(&mut s.view_size, size) != size
+        };
+        if resized {
+            self.relayout_overlay();
+        }
+        self.layout_study();
     }
 
     fn touch(&self) {
@@ -1623,6 +1676,7 @@ impl Controller {
                     eprintln!("vega: action failed: {e}");
                 }
             }
+            Some(ActionKind::OpenUrl(url)) => self.open_url(&url),
             Some(ActionKind::DownloadUpdate) => self.download_update(),
             Some(ActionKind::RestartToUpdate) => self.restart_to_update(),
             None => {}
@@ -1637,6 +1691,7 @@ impl Controller {
             }
             s.shutting_down = true;
         }
+        self.close_word_card(false);
         self.window.orderOut(None);
         self.mpv.clear_wakeup_callback();
         self.mpv.set_bool("mute", true);
@@ -1747,6 +1802,13 @@ impl Controller {
         menu.addItem(&self.menu_item(&format!("    {}", tr(T::ResetDelay)), action, SUB_DELAY_RESET, false));
         menu.addItem(&NSMenuItem::separatorItem(self.mtm));
         menu.addItem(&self.menu_item(tr(T::LoadSubtitle), action, SUB_LOAD_FILE, false));
+        menu.addItem(&NSMenuItem::separatorItem(self.mtm));
+        let (study, translating) = {
+            let s = self.settings.borrow();
+            (s.study, s.translate != crate::settings::TranslateMode::Off)
+        };
+        menu.addItem(&self.menu_item(tr(T::TranslateSubtitles), action, SUB_TRANSLATE, translating));
+        menu.addItem(&self.menu_item(tr(T::StudyLine), action, SUB_STUDY, study));
     }
 
     pub fn subtitle_action(&self, tag: isize) {
@@ -1756,6 +1818,8 @@ impl Controller {
             SUB_DELAY_LESS => self.command(&["add", "sub-delay", "-0.1"]),
             SUB_DELAY_MORE => self.command(&["add", "sub-delay", "0.1"]),
             SUB_DELAY_RESET => self.mpv.set_f64("sub-delay", 0.0),
+            SUB_STUDY => self.toggle_study(),
+            SUB_TRANSLATE => self.toggle_translate(),
             SUB_LOAD_FILE => {
                 let panel = NSOpenPanel::openPanel(self.mtm);
                 panel.setAllowsMultipleSelection(false);
@@ -1805,6 +1869,7 @@ impl Controller {
         if previous.hdr != next.hdr {
             self.update_hdr();
         }
+        self.apply_learning_settings(&previous);
     }
 
     pub fn start_update_check(&self) {

@@ -34,6 +34,30 @@ screen.
 | `ui::widgets` | glass pills, SF Symbol buttons, layer-based slider |
 | `ui::nowplaying` | Control Center / media keys / AirPods via MediaPlayer.framework |
 | `ui::plugins` | the plugin → UI message protocol |
+| `ui::learning` | translation and Japanese study state: picks the Japanese track, draws translations, opens word cards |
+| `ui::study` | the clickable furigana line (`StudyView`) and the word card popover |
+| `translate` | Rust side of the Translation bridge; results hop back to the main thread |
+| `japanese` | `tokenize` (CFStringTokenizer + readings), `romaji`, `deinflect` (conjugation rules), `dict` (JMdict download, TSV index, lookup) |
+
+## Translation and Japanese study
+
+* **The one non-Rust piece.** `swift/Translate.swift` wraps
+  `TranslationSession` behind three `@_cdecl` functions. `build.rs` compiles
+  it with `xcrun swiftc -emit-library -static` and links the Swift runtime
+  from `/usr/lib/swift`. It needs the macOS 26 SDK to build; on older macOS
+  `vega_translation_available()` returns false and the menu item explains why.
+* **Translations** are drawn with an mpv `osd-overlay` (ASS), not by changing
+  the subtitle track, so the original timing and styling stay intact. mpv's
+  own subtitle is hidden with `sub-visibility` while Vega draws; `sub-text`
+  keeps updating. Results are cached per line.
+* **Study line.** The Japanese track is loaded as `secondary-sid` and hidden;
+  `secondary-sub-text` is tokenised with CoreFoundation's Japanese tokenizer
+  (no dictionary to ship), and drawn by `StudyView`, an AppKit view above the
+  video that only accepts clicks on words.
+* **Dictionary.** JMdict_e (~10 MB gz) is downloaded once to
+  `~/.local/share/vega/jmdict/` and converted to a TSV that loads in under
+  100 ms and is binary-searched. Lookups try the longest prefix first and undo
+  conjugations Yomitan-style.
 
 ## Rendering path
 

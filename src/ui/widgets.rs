@@ -54,7 +54,7 @@ pub fn icon_button(
     action: Sel,
     tooltip: &str,
 ) -> Retained<NSButton> {
-    let image = symbol(name, point_size, weight).unwrap_or_else(NSImage::new);
+    let image = symbol(name, point_size, weight).unwrap_or_default();
     let button: Retained<NSButton> =
         unsafe { msg_send![NSButton::class(), buttonWithImage: &*image, target: target, action: action] };
     button.setBordered(false);
