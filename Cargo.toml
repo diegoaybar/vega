@@ -1,0 +1,31 @@
+[package]
+name = "vega"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.82"
+description = "Energy-efficient, Apple TV-style video player for macOS built on libmpv"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/diegoaybar/vega"
+homepage = "https://diegoaybar.github.io/vega"
+publish = false
+
+[[bin]]
+name = "vega"
+path = "src/main.rs"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = "0.3"
+objc2-app-kit = "0.3"
+objc2-quartz-core = "0.3"
+block2 = "0.6"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[profile.dev]
+opt-level = 1

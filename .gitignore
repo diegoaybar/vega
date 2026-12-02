@@ -1,0 +1,14 @@
+/target
+/dist
+.DS_Store
+.build.log
+.build-request
+.build-done
+/dev/task
+/dev/task.sh
+/dev/out
+/dev/sync.tgz
+Glossy Iridescent Film Play Icon.png
+/site/.taste-skill
+/site/shots
+/dev/build.sh

@@ -1,0 +1,5 @@
+id = "chapter-skip"
+name = "Chapter Skip"
+version = "1.0"
+author = "Vega"
+description = "Shows a Skip Intro / Skip Credits button on opening, ending and recap chapters"

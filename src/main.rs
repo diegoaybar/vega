@@ -1,0 +1,127 @@
+mod cli;
+mod config;
+mod i18n;
+#[cfg(target_os = "macos")]
+mod mpv;
+#[cfg(target_os = "macos")]
+mod render;
+mod settings;
+#[cfg(target_os = "macos")]
+mod sys;
+#[cfg(target_os = "macos")]
+mod ui;
+mod updater;
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use cli::{Command, PluginCommand};
+use config::{discover_plugins, Paths, DISABLED_MARKER};
+
+fn main() -> ExitCode {
+    let command = match cli::parse(std::env::args_os()) {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("vega: {e}\n\n{}", cli::HELP);
+            return ExitCode::from(2);
+        }
+    };
+    let paths = Paths::resolve();
+    paths.migrate_legacy();
+    match command {
+        Command::Help => {
+            print!("{}", cli::HELP);
+            ExitCode::SUCCESS
+        }
+        Command::Version => {
+            println!("vega {}", env!("CARGO_PKG_VERSION"));
+            ExitCode::SUCCESS
+        }
+        Command::InstallShims(dir) => report(install_shims(dir.unwrap_or_else(|| paths.shims_dir.clone()))),
+        Command::Plugins(sub) => report(plugins(sub, &paths)),
+        Command::Play(options) => play(options, paths),
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn play(options: cli::LaunchOptions, paths: Paths) -> ExitCode {
+    ExitCode::from(ui::run(options, paths).clamp(0, 255) as u8)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn play(_options: cli::LaunchOptions, _paths: Paths) -> ExitCode {
+    eprintln!("vega: playback is only supported on macOS");
+    ExitCode::FAILURE
+}
+
+fn report(result: Result<(), String>) -> ExitCode {
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("vega: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn install_shims(dir: PathBuf) -> Result<(), String> {
+    let exe = std::env::current_exe().and_then(fs::canonicalize).map_err(|e| format!("cannot locate vega: {e}"))?;
+    fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    for name in ["mpv", "iina-cli"] {
+        let link = dir.join(name);
+        if link.symlink_metadata().is_ok() {
+            fs::remove_file(&link).map_err(|e| format!("{}: {e}", link.display()))?;
+        }
+        symlink(&exe, &link).map_err(|e| format!("{}: {e}", link.display()))?;
+    }
+    let d = dir.display();
+    println!("Created shims in {d}\n");
+    println!("ani-cli (add to ~/.zshrc):\n    export ANI_CLI_PLAYER=\"{d}/mpv\"\n");
+    println!("kari (add to ~/.zshrc):\n    alias kari='PATH=\"{d}:$PATH\" kari'\n");
+    println!("Both tools then send their mpv/IINA arguments straight to Vega.");
+    Ok(())
+}
+
+#[cfg(unix)]
+fn symlink(target: &Path, link: &Path) -> std::io::Result<()> {
+    std::os::unix::fs::symlink(target, link)
+}
+
+#[cfg(not(unix))]
+fn symlink(_target: &Path, _link: &Path) -> std::io::Result<()> {
+    Err(std::io::Error::other("symlinks are unsupported on this platform"))
+}
+
+fn plugins(sub: PluginCommand, paths: &Paths) -> Result<(), String> {
+    let all = discover_plugins(&paths.plugins_dir);
+    let find = |id: &str| {
+        all.iter()
+            .find(|p| p.manifest.id == id || p.dir.file_name().is_some_and(|n| n == id))
+            .ok_or_else(|| format!("no plugin '{id}' in {}", paths.plugins_dir.display()))
+    };
+    match sub {
+        PluginCommand::Path => println!("{}", paths.plugins_dir.display()),
+        PluginCommand::List => {
+            if all.is_empty() {
+                println!("No plugins in {}", paths.plugins_dir.display());
+            }
+            for p in &all {
+                let state = if p.enabled { "enabled " } else { "disabled" };
+                println!("{state}  {:<20} {:<8} {}", p.manifest.id, p.manifest.version, p.manifest.description);
+            }
+        }
+        PluginCommand::Enable(id) => {
+            let marker = find(&id)?.dir.join(DISABLED_MARKER);
+            if marker.exists() {
+                fs::remove_file(&marker).map_err(|e| e.to_string())?;
+            }
+            println!("Enabled {id}");
+        }
+        PluginCommand::Disable(id) => {
+            fs::write(find(&id)?.dir.join(DISABLED_MARKER), b"").map_err(|e| e.to_string())?;
+            println!("Disabled {id}");
+        }
+    }
+    Ok(())
+}
