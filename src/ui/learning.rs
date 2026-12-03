@@ -19,12 +19,17 @@ use super::{ActionKind, Controller};
 use crate::i18n::{tr, trf, T};
 use crate::japanese::dict::{self, Dictionary};
 use crate::japanese::romaji::has_japanese;
+use crate::japanese::romaji::is_kanji;
 use crate::japanese::tokenize::tokenize;
 use crate::mpv::Value;
 use crate::settings::{Settings, TranslateMode};
 use crate::sys::main_async;
 use crate::translate::{self, Outcome};
-use crate::ui::study::{Card, StudyView, WordPopover};
+use crate::ui::review::{ReviewWindow, ANSWER_AGAIN, ANSWER_GOOD};
+use crate::ui::study::StudyView;
+use crate::ui::transcript::{TranscriptPanel, PANEL_W};
+use crate::ui::wordcard::{Card, LineTranslation, WordPopover};
+use crate::wordbook::{self, Grade, Word, Wordbook};
 
 pub const PROP_SUB_TEXT: u64 = 100;
 pub const PROP_SECONDARY_TEXT: u64 = 101;
@@ -67,6 +72,8 @@ pub struct Learning {
     popover: Option<WordPopover>,
     /// Token index of the word whose card is open.
     card_index: Option<usize>,
+    /// Tab the last card was left on, so the next one opens there.
+    card_tab: isize,
     resume_on_close: bool,
     /// Text currently drawn in the OSD overlay.
     overlay: Option<String>,
@@ -74,6 +81,15 @@ pub struct Learning {
     pending: Option<String>,
     /// Translation can't work right now (no pack / old macOS); show originals.
     translate_blocked: bool,
+    transcript: Option<TranscriptPanel>,
+    /// Loaded the first time it's needed.
+    wordbook: Option<Wordbook>,
+    review: Option<ReviewWindow>,
+    /// Words left in this review session, the current one first.
+    queue: Vec<String>,
+    reviewed: usize,
+    revealed: bool,
+    transcript_open: bool,
     pub dict: DictState,
     pub translations: translate::Cache,
 }
@@ -151,6 +167,7 @@ impl Controller {
                 self.learning.borrow_mut().sub_text = text;
                 self.refresh_study_line();
                 self.refresh_translation();
+                self.transcript_sync();
             }
             PROP_SECONDARY_TEXT => {
                 let text = value.as_str().unwrap_or("").to_owned();
@@ -159,8 +176,12 @@ impl Controller {
                 }
                 self.learning.borrow_mut().secondary_text = text;
                 self.refresh_study_line();
+                self.transcript_sync();
             }
-            PROP_TRACKS | PROP_SID | PROP_SECONDARY_SID => self.refresh_learning(),
+            PROP_TRACKS | PROP_SID | PROP_SECONDARY_SID => {
+                self.refresh_learning();
+                self.transcript_reload();
+            }
             _ => return false,
         }
         true
@@ -260,13 +281,14 @@ impl Controller {
         self.study_view.set_tokens(tokens);
         self.close_word_card(false);
         self.learning.borrow_mut().jp_line = line;
+        self.refresh_marks();
         self.layout_study();
     }
 
     /// Places the study line just above the regular subtitles.
     pub(super) fn layout_study(&self) {
         let view: &StudyView = &self.study_view;
-        let b = self.root.bounds();
+        let b = self.video_bounds();
         let (w, h) = (b.size.width, b.size.height);
         let (size, script, position) = {
             let s = self.settings.borrow();
@@ -380,7 +402,7 @@ impl Controller {
         }
         match text {
             Some(t) => {
-                let b = self.root.bounds();
+                let b = self.video_bounds();
                 let aspect = if b.size.height > 0.0 { b.size.width / b.size.height } else { 16.0 / 9.0 };
                 let res_x = (OSD_HEIGHT * aspect).round();
                 let data = overlay_ass(t, original, &self.settings.borrow(), res_x);
@@ -483,6 +505,7 @@ impl Controller {
         match result {
             Ok(d) => {
                 self.learning.borrow_mut().dict = DictState::Ready(Arc::new(d));
+                self.refresh_marks();
                 if announce {
                     self.show_toast(tr(T::DictReady), 2.5);
                 }
@@ -511,13 +534,27 @@ impl Controller {
         };
         let length = found.as_ref().map(|m| m.length).unwrap_or(token.len);
         self.study_view.select(Some((token.start, length)));
-        let card = Card { surface: token.text.clone(), reading: token.reading.clone(), found, status };
-        let popover = WordPopover::new(self.mtm, self.target(), &card, &line);
+        let mut card =
+            Card { surface: token.text.clone(), reading: token.reading.clone(), found, status, kanji: Vec::new() };
+        if let DictState::Ready(d) = &self.learning.borrow().dict {
+            let mut seen = Vec::new();
+            for c in card.headword().chars().filter(|c| is_kanji(*c)) {
+                if !seen.contains(&c) {
+                    seen.push(c);
+                    if let Some(k) = d.kanji.get(c) {
+                        card.kanji.push((c, k.clone()));
+                    }
+                }
+            }
+        }
+        let tab = self.learning.borrow().card_tab;
+        let popover = WordPopover::new(self.mtm, self.target(), &card, &line, tab, Vec::new());
 
         let (pause, playing) = (self.settings.borrow().study_pause, !self.state.borrow().paused);
         if pause && playing {
             self.mpv.set_bool("pause", true);
         }
+        popover.set_status(self.with_wordbook(|b| b.status(&popover.word)));
         let Some(anchor) = self.study_view.word_rect(index) else { return };
         popover.show(anchor, &self.study_view);
         {
@@ -531,39 +568,252 @@ impl Controller {
 
     fn translate_card_line(&self, line: String) {
         if !translate::available() {
+            self.card_translation(&line, LineTranslation::Unavailable(tr(T::TranslationNeedsMacos).to_owned()));
             return;
         }
         let preferred: Vec<String> = NSLocale::preferredLanguages().iter().map(|l| l.to_string()).collect();
         let target = target_language(&translate::resolve_target(&self.settings.borrow().translate_to, &preferred));
         if target == "ja" {
+            self.card_translation(&line, LineTranslation::Unavailable(tr(T::ChooseTranslationLanguage).to_owned()));
             return;
         }
-        if let Some(p) = self.learning.borrow().popover.as_ref() {
-            p.set_translation(Some("…"));
-        }
+        self.card_translation(&line, LineTranslation::Pending);
         let key = format!("ja>{target}\u{0}{line}");
         let cached = self.learning.borrow().translations.get(&key).map(str::to_owned);
         if let Some(done) = cached {
-            self.card_translation(&line, Some(done));
+            self.card_translation(&line, LineTranslation::Done(done));
             return;
         }
         translate::translate(&line.clone(), "ja", &target, move |outcome| {
             crate::ui::with_controller(|c| {
-                let text = match outcome {
+                let state = match outcome {
                     Outcome::Done(t) => {
                         c.learning.borrow_mut().translations.insert(key.clone(), t.clone());
-                        Some(t)
+                        LineTranslation::Done(t)
                     }
-                    _ => None,
+                    Outcome::NeedsDownload(pair) => {
+                        LineTranslation::Unavailable(trf(T::TranslationDownload, &pair.replace('>', " → ")))
+                    }
+                    Outcome::Unsupported(pair) => {
+                        LineTranslation::Unavailable(trf(T::TranslationUnsupported, &pair.replace('>', " → ")))
+                    }
+                    Outcome::Unavailable => LineTranslation::Unavailable(tr(T::TranslationNeedsMacos).to_owned()),
+                    Outcome::Failed(e) => LineTranslation::Unavailable(e),
                 };
-                c.card_translation(&line, text);
+                c.card_translation(&line, state);
             });
         });
     }
 
-    fn card_translation(&self, line: &str, text: Option<String>) {
+    fn card_translation(&self, line: &str, state: LineTranslation) {
         if let Some(p) = self.learning.borrow().popover.as_ref().filter(|p| p.line == line) {
-            p.set_translation(text.as_deref());
+            p.set_translation(state);
+        }
+    }
+
+    pub(super) fn with_wordbook<R>(&self, f: impl FnOnce(&mut Wordbook) -> R) -> R {
+        let mut l = self.learning.borrow_mut();
+        let book = l.wordbook.get_or_insert_with(|| Wordbook::load(&self.paths.data_dir));
+        f(book)
+    }
+
+    pub(super) fn save_wordbook(&self) {
+        let result = self.with_wordbook(|b| b.save());
+        if let Err(e) = result {
+            self.show_toast(&trf(T::WordbookSaveFailed, &e.to_string()), 5.0);
+        }
+    }
+
+    /// Colours the words on the study line that are in the wordbook.
+    fn refresh_marks(&self) {
+        let dict = match &self.learning.borrow().dict {
+            DictState::Ready(d) => Some(Arc::clone(d)),
+            _ => None,
+        };
+        let tokens = self.study_view.tokens();
+        if tokens.is_empty() || self.with_wordbook(|b| b.words.is_empty()) {
+            self.study_view.set_marks(Vec::new());
+            return;
+        }
+        let line: Vec<char> = self.learning.borrow().jp_line.chars().collect();
+        let marks = self.with_wordbook(|book| {
+            tokens
+                .iter()
+                .map(|t| {
+                    if !t.word {
+                        return None;
+                    }
+                    let mut status = book.status(&t.text);
+                    if status.is_none() {
+                        if let Some(d) = &dict {
+                            let rest: String = line.iter().skip(t.start).collect();
+                            if let Some(m) = d.lookup(&rest).filter(|m| m.length >= t.len) {
+                                status = m.entries.first().and_then(|e| book.status(e.headword(&m.base)));
+                            }
+                        }
+                    }
+                    status
+                })
+                .collect()
+        });
+        self.study_view.set_marks(marks);
+    }
+
+    /// The word card's New / Learning / Known control changed.
+    pub fn study_word_status(&self) {
+        let info = {
+            let l = self.learning.borrow();
+            l.popover.as_ref().map(|p| {
+                (
+                    p.selected_status(),
+                    p.word.clone(),
+                    p.reading.clone(),
+                    p.gloss.clone(),
+                    p.line.clone(),
+                    p.translation(),
+                )
+            })
+        };
+        let Some((status, word, reading, gloss, sentence, translation)) = info else { return };
+        match status {
+            None => self.with_wordbook(|b| b.remove(&word)),
+            Some(status) => {
+                let property = if self.learning.borrow().source == JapaneseSource::Secondary {
+                    "secondary-sub-start"
+                } else {
+                    "sub-start"
+                };
+                let time = self.mpv.get_f64(property).or_else(|| self.mpv.get_f64("time-pos")).unwrap_or(0.0);
+                let now = wordbook::now();
+                let entry = Word {
+                    word,
+                    reading,
+                    gloss,
+                    status,
+                    level: 0,
+                    due: now,
+                    sentence,
+                    translation: translation.unwrap_or_default(),
+                    source: self.state.borrow().title.clone(),
+                    time,
+                    added: now,
+                };
+                self.with_wordbook(|b| b.set(entry));
+            }
+        }
+        self.save_wordbook();
+        self.refresh_marks();
+    }
+
+    pub fn show_review(&self) {
+        if self.learning.borrow().review.is_none() {
+            let window = ReviewWindow::new(self.mtm, self.target());
+            self.learning.borrow_mut().review = Some(window);
+        }
+        let queue = self.with_wordbook(|b| b.due(wordbook::now()));
+        self.start_review(queue);
+        if let Some(r) = self.learning.borrow().review.as_ref() {
+            r.window.makeKeyAndOrderFront(None);
+        }
+    }
+
+    fn start_review(&self, queue: Vec<String>) {
+        {
+            let mut l = self.learning.borrow_mut();
+            l.queue = queue;
+            l.reviewed = 0;
+            l.revealed = false;
+        }
+        self.show_review_card();
+    }
+
+    fn show_review_card(&self) {
+        let current = self.learning.borrow().queue.first().cloned();
+        let word = current.and_then(|w| self.with_wordbook(|b| b.get(&w).cloned()));
+        let (learning, total) = self.with_wordbook(|b| (b.learning().len(), b.words.len()));
+        let l = self.learning.borrow();
+        let Some(r) = l.review.as_ref() else { return };
+        match word {
+            Some(word) => r.show_card(&word, l.reviewed, l.reviewed + l.queue.len(), l.revealed),
+            None if total == 0 => r.show_message(tr(T::ReviewEmpty), false),
+            None if l.reviewed > 0 => r.show_message(&trf(T::ReviewDone, &l.reviewed.to_string()), learning > 0),
+            None => r.show_message(&trf(T::ReviewNothingDue, &learning.to_string()), learning > 0),
+        }
+    }
+
+    pub fn review_reveal(&self) {
+        if self.learning.borrow().queue.is_empty() {
+            return;
+        }
+        self.learning.borrow_mut().revealed = true;
+        self.show_review_card();
+    }
+
+    pub fn review_answer(&self, tag: isize) {
+        let (word, revealed) = {
+            let l = self.learning.borrow();
+            (l.queue.first().cloned(), l.revealed)
+        };
+        let Some(word) = word.filter(|_| revealed) else { return };
+        let grade = match tag {
+            ANSWER_AGAIN => Grade::Again,
+            ANSWER_GOOD => Grade::Good,
+            _ => Grade::Known,
+        };
+        self.with_wordbook(|b| {
+            if let Some(w) = b.get_mut(&word) {
+                w.answer(grade, wordbook::now());
+            }
+        });
+        self.save_wordbook();
+        {
+            let mut l = self.learning.borrow_mut();
+            let current = l.queue.remove(0);
+            // Missed cards come back at the end of this session.
+            if grade == Grade::Again {
+                l.queue.push(current);
+            } else {
+                l.reviewed += 1;
+            }
+            l.revealed = false;
+        }
+        self.show_review_card();
+        self.refresh_marks();
+    }
+
+    pub fn review_all(&self) {
+        let queue = self.with_wordbook(|b| b.learning());
+        self.start_review(queue);
+    }
+
+    /// Writes the wordbook as an Anki import file wherever the user picks.
+    pub fn export_anki(&self) {
+        let words = self.with_wordbook(|b| b.words.clone());
+        if words.is_empty() {
+            self.show_toast(tr(T::ReviewEmpty), 4.0);
+            return;
+        }
+        let panel = objc2_app_kit::NSSavePanel::savePanel(self.mtm);
+        panel.setNameFieldStringValue(&NSString::from_str("Vega Wordbook.txt"));
+        panel.setMessage(Some(&NSString::from_str(tr(T::ExportAnkiHint))));
+        if panel.runModal() != 1 {
+            return;
+        }
+        let Some(path) = panel.URL().and_then(|u| u.path()) else { return };
+        let path = path.to_string();
+        match std::fs::write(&path, wordbook::anki_export(&words)) {
+            Ok(()) => self.show_toast(&trf(T::ExportedWords, &words.len().to_string()), 4.0),
+            Err(e) => self.show_toast(&trf(T::WordbookSaveFailed, &e.to_string()), 5.0),
+        }
+    }
+
+    /// The Dictionary / Translation switch on the word card.
+    pub fn study_card_tab(&self) {
+        let mut l = self.learning.borrow_mut();
+        if let Some(p) = l.popover.as_ref() {
+            let tab = p.selected_tab();
+            p.show_tab(tab);
+            l.card_tab = tab;
         }
     }
 
@@ -608,6 +858,152 @@ impl Controller {
             pb.clearContents();
             pb.setString_forType(&NSString::from_str(&word), &NSString::from_str("public.utf8-plain-text"));
         }
+    }
+
+    pub(super) fn transcript_open(&self) -> bool {
+        self.learning.borrow().transcript_open
+    }
+
+    fn transcript_width(&self) -> f64 {
+        if !self.transcript_open() {
+            return 0.0;
+        }
+        let w = self.root.bounds().size.width;
+        PANEL_W.min((w * 0.45).round())
+    }
+
+    /// The part of the window the video gets: all of it, minus the transcript.
+    pub(super) fn video_bounds(&self) -> objc2_foundation::NSRect {
+        let mut b = self.root.bounds();
+        b.size.width -= self.transcript_width();
+        b
+    }
+
+    pub(super) fn layout_transcript(&self) {
+        let l = self.learning.borrow();
+        let Some(panel) = l.transcript.as_ref() else { return };
+        let b = self.root.bounds();
+        let w = self.transcript_width();
+        panel.view.setHidden(!l.transcript_open);
+        if l.transcript_open {
+            panel.set_frame(objc2_foundation::NSRect::new(
+                objc2_foundation::NSPoint::new(b.size.width - w, 0.0),
+                objc2_foundation::NSSize::new(w, b.size.height),
+            ));
+        }
+    }
+
+    pub fn toggle_transcript(&self) {
+        let before = self.transcript_width();
+        let open = before == 0.0;
+        if open && self.learning.borrow().transcript.is_none() {
+            let panel = TranscriptPanel::new(self.mtm, self.target(), objc2::sel!(toggleTranscript:));
+            self.root.addSubview(&panel.view);
+            self.learning.borrow_mut().transcript = Some(panel);
+        }
+        self.learning.borrow_mut().transcript_open = open;
+        // Grow the window by the panel's width rather than squeezing the video.
+        if !self.window_is_fullscreen() {
+            let mut frame = self.window.frame();
+            frame.size.width += if open { PANEL_W } else { -before };
+            if let Some(screen) = self.window.screen() {
+                let visible = screen.visibleFrame();
+                let right = visible.origin.x + visible.size.width;
+                frame.size.width = frame.size.width.min(visible.size.width);
+                if frame.origin.x + frame.size.width > right {
+                    frame.origin.x = (right - frame.size.width).max(visible.origin.x);
+                }
+            }
+            self.window.setFrame_display_animate(frame, true, false);
+        }
+        if open {
+            if let Some(panel) = self.learning.borrow().transcript.as_ref() {
+                *panel.source.borrow_mut() = None;
+            }
+            self.transcript_reload();
+        }
+        self.layout();
+    }
+
+    /// The subtitle track the transcript follows: the Japanese one when there
+    /// is one, else the main subtitles. Returns (property, external file).
+    fn transcript_track(&self) -> Option<(&'static str, Option<String>)> {
+        let source = self.learning.borrow().source;
+        let property = match source {
+            JapaneseSource::Secondary => "secondary-sid",
+            _ => "sid",
+        };
+        let id = self.track_id(property)?;
+        let count = self.mpv.get_i64("track-list/count").unwrap_or(0);
+        for i in 0..count {
+            let p = |f: &str| format!("track-list/{i}/{f}");
+            if self.mpv.get_string(&p("type")).as_deref() == Some("sub") && self.mpv.get_i64(&p("id")) == Some(id) {
+                return Some((property, self.mpv.get_string(&p("external-filename"))));
+            }
+        }
+        Some((property, None))
+    }
+
+    /// Reads the followed track's file into the panel, if it changed.
+    pub(super) fn transcript_reload(&self) {
+        if !self.transcript_open() {
+            return;
+        }
+        let track = self.transcript_track();
+        let path = track.as_ref().and_then(|(_, f)| f.clone());
+        {
+            let l = self.learning.borrow();
+            let Some(panel) = l.transcript.as_ref() else { return };
+            if *panel.source.borrow() == path && (path.is_some() || !panel.has_cues()) {
+                drop(l);
+                self.transcript_sync();
+                return;
+            }
+        }
+        let (cues, message) = match (&track, &path) {
+            (None, _) => (Vec::new(), Some(tr(T::TranscriptNoSubtitles))),
+            (Some(_), None) => (Vec::new(), Some(tr(T::TranscriptNeedsFile))),
+            (Some(_), Some(file)) => match std::fs::read(file) {
+                Ok(bytes) => {
+                    let cues = crate::subtitles::parse(&crate::subtitles::decode(&bytes));
+                    let message = cues.is_empty().then(|| tr(T::TranscriptNoSubtitles));
+                    (cues, message)
+                }
+                Err(e) => {
+                    eprintln!("vega: could not read {file}: {e}");
+                    (Vec::new(), Some(tr(T::TranscriptNeedsFile)))
+                }
+            },
+        };
+        if let Some(panel) = self.learning.borrow().transcript.as_ref() {
+            panel.set_cues(cues, message);
+            *panel.source.borrow_mut() = path;
+        }
+        self.transcript_sync();
+    }
+
+    /// The followed track's delay: the file's times plus this are playback times.
+    fn transcript_delay(&self) -> f64 {
+        match self.transcript_track() {
+            Some(("secondary-sid", _)) => self.mpv.get_f64("secondary-sub-delay").unwrap_or(0.0),
+            _ => self.mpv.get_f64("sub-delay").unwrap_or(0.0),
+        }
+    }
+
+    fn transcript_sync(&self) {
+        if !self.transcript_open() {
+            return;
+        }
+        let Some(time) = self.mpv.get_f64("time-pos") else { return };
+        let delay = self.transcript_delay();
+        if let Some(panel) = self.learning.borrow().transcript.as_ref() {
+            panel.set_time(time - delay);
+        }
+    }
+
+    pub fn transcript_jump(&self, start: f64) {
+        let target = (start + self.transcript_delay()).max(0.0) + 0.01;
+        self.command(&["seek", &format!("{target:.3}"), "absolute+exact"]);
     }
 
     /// The Jimaku key saved for the Anime extension.

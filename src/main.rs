@@ -12,6 +12,7 @@ mod settings;
 mod subsync;
 #[cfg(target_os = "macos")]
 mod speech;
+mod subtitles;
 #[cfg(target_os = "macos")]
 mod sys;
 #[cfg(target_os = "macos")]
@@ -21,6 +22,7 @@ mod translate;
 #[cfg(target_os = "macos")]
 mod ui;
 mod updater;
+mod wordbook;
 
 use std::fs;
 use std::path::{Path, PathBuf};
