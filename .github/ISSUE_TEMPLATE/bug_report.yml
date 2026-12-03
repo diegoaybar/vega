@@ -10,7 +10,7 @@ body:
     attributes:
       label: Vega version
       description: Settings › General shows it, or run `/Applications/Vega.app/Contents/MacOS/vega --version`.
-      placeholder: "0.2.0"
+      placeholder: "0.2.1"
     validations:
       required: true
   - type: input
