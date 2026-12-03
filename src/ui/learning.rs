@@ -704,6 +704,16 @@ impl Controller {
         self.replace_settings(next);
     }
 
+    pub(super) fn toggle_sub_sync(&self) {
+        let mut next = self.settings.borrow().clone();
+        next.sub_sync = !next.sub_sync;
+        let on = next.sub_sync;
+        self.replace_settings(next);
+        if on {
+            self.auto_sync_subtitles();
+        }
+    }
+
     fn replace_settings(&self, next: Settings) {
         if let Err(e) = next.save(&self.paths.config_dir) {
             eprintln!("vega: could not save settings: {e}");

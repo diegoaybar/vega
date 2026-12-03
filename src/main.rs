@@ -9,6 +9,7 @@ mod mpv;
 #[cfg(target_os = "macos")]
 mod render;
 mod settings;
+mod subsync;
 #[cfg(target_os = "macos")]
 mod sys;
 #[cfg(target_os = "macos")]
