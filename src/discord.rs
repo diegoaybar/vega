@@ -97,11 +97,8 @@ fn activity_from(text: &str) -> String {
 /// Where Discord (and its Canary/PTB builds) listen, in the order the official
 /// SDK tries them.
 fn socket_candidates() -> Vec<PathBuf> {
-    let mut dirs: Vec<PathBuf> = ["XDG_RUNTIME_DIR", "TMPDIR", "TMP", "TEMP"]
-        .iter()
-        .filter_map(std::env::var_os)
-        .map(PathBuf::from)
-        .collect();
+    let mut dirs: Vec<PathBuf> =
+        ["XDG_RUNTIME_DIR", "TMPDIR", "TMP", "TEMP"].iter().filter_map(std::env::var_os).map(PathBuf::from).collect();
     dirs.push(PathBuf::from("/tmp"));
     dirs.iter().flat_map(|d| (0..10).map(move |i| d.join(format!("discord-ipc-{i}")))).collect()
 }

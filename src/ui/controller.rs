@@ -41,10 +41,10 @@ use crate::updater::{self, Release};
 
 #[path = "learning.rs"]
 mod learning;
-#[path = "subsync.rs"]
-mod subsync;
 #[path = "speech_subs.rs"]
 mod speech_subs;
+#[path = "subsync.rs"]
+mod subsync;
 
 use crate::ui::study::StudyView;
 use learning::Learning;
