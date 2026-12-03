@@ -49,6 +49,11 @@ pub enum Command {
     Version,
     InstallShims(Option<PathBuf>),
     Plugins(PluginCommand),
+    /// Internal: the Discord Rich Presence helper (`plugins/discord`).
+    DiscordIpc {
+        app_id: String,
+        state_file: PathBuf,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -147,6 +152,12 @@ fn parse_subcommand(args: &[String]) -> Result<Option<Command>, CliError> {
             };
             Command::Plugins(sub)
         }
+        "discord-ipc" => match (args.get(1), args.get(2)) {
+            (Some(app_id), Some(file)) => {
+                Command::DiscordIpc { app_id: app_id.clone(), state_file: PathBuf::from(file) }
+            }
+            _ => return Err(CliError("usage: vega discord-ipc <app-id> <state-file>".into())),
+        },
         _ => return Ok(None),
     };
     Ok(Some(cmd))
@@ -256,6 +267,16 @@ mod tests {
 
     fn has(o: &LaunchOptions, n: &str, v: &str) -> bool {
         o.mpv_options.iter().any(|(a, b)| a == n && b == v)
+    }
+
+    #[test]
+    fn discord_ipc_subcommand() {
+        let argv = ["vega", "discord-ipc", "123", "/tmp/s.json"].iter().map(OsString::from);
+        assert_eq!(
+            parse(argv).unwrap(),
+            Command::DiscordIpc { app_id: "123".into(), state_file: PathBuf::from("/tmp/s.json") }
+        );
+        assert!(parse(["vega", "discord-ipc"].iter().map(OsString::from)).is_err());
     }
 
     #[test]

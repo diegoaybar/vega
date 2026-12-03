@@ -105,7 +105,8 @@ mp.commandv("script-message", "vega", "button-add", "hello", "hand.wave",
 | `user-data/vega/controls-visible` | `yes` / `no`, observable |
 | `user-data/vega/study` | `yes` while the Japanese study line is on |
 | `user-data/vega/cache-dir` | a folder plugins may write downloads to |
-| `user-data/vega/anime` | set by the anime plugin: JSON with `title`, `anilist_id`, `mal_id`, `episode`, `url` |
+| `user-data/vega/exe` | path of the Vega binary (for helpers such as `vega discord-ipc`) |
+| `user-data/vega/anime` | set by the anime plugin: JSON with `title`, `anilist_id`, `mal_id`, `episode`, `episodes`, `url`, `cover` (AniList cover image URL); empty while unknown, observable |
 
 Read these with `mp.get_property_native()` (or observe them as `"native"`).
 `mp.get_property()` returns `user-data` strings JSON-quoted, so it gives
@@ -129,8 +130,46 @@ vega --vega-plugins=no file.mkv   # run once without plugins
   file has none, and, when the study line is on and the file has no Japanese
   track, downloads one from Jimaku (needs a free API key in
   Settings → Learning). Script messages: `open-anilist`, `show-info`.
+* `discord`: Discord Rich Presence. Off by default; see below.
 
 Bundled plugins are installed once; deleting one keeps it deleted.
+
+### Discord Rich Presence
+
+The `discord` plugin shows what you watch on your Discord profile:
+"Watching <application name>", then the title (the AniList title when the
+anime plugin recognized the show), "Episode 3 of 28", the time left, and the
+AniList cover with a **View on AniList** button. When paused the time is
+replaced by "Paused". The presence is cleared when Vega quits.
+
+It is **off by default**, because your friends see the titles. To turn it on:
+
+1. Open the [Discord Developer Portal](https://discord.com/developers/applications),
+   click **New Application** and name it `Vega` (Discord shows this name after
+   "Watching").
+2. Copy the **Application ID** from the General Information page.
+3. In **Settings › Extensions › Discord**, paste it in **Discord application
+   ID** and tick **Show what I'm watching on Discord**.
+4. Optional: under **Rich Presence › Art Assets**, upload an image named
+   `vega`; it is shown when there is no cover.
+
+Vega does not ship an application ID of its own yet: `DEFAULT_APP_ID` at the
+top of `plugins/discord/main.lua` is an empty placeholder to fill in once one
+is registered. If Discord rejects the ID, a toast says so and the plugin stops
+until the ID is changed.
+
+Options: **Show the title** (off: "Watching a video", with no title, episode,
+cover or button) and **Show the cover art for anime**.
+
+How it works: mpv's Lua cannot open Unix sockets, and Discord drops a presence
+when the connection that set it closes, so the connection must stay open for
+the whole session. The plugin starts `vega discord-ipc <app-id> <state-file>`
+(built into the Vega binary, no extra dependencies), writes the activity JSON
+to the state file whenever playback changes (file, play/pause, seek, speed),
+and the helper talks to `$TMPDIR/discord-ipc-0` (through `-9`), sending at
+most one update every 2 s and exiting, which clears the presence, when Vega
+does. If Discord isn't running it retries every 15 s. Plain mpv has no
+`user-data/vega/exe`, so there the plugin does nothing.
 
 The bundled example is `plugins/chapter-skip`. Install it with:
 

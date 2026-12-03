@@ -338,6 +338,9 @@ fn configure_mpv(
         mpv.observe(*id, name, *format);
     }
     mpv.set_string("user-data/vega/version", env!("CARGO_PKG_VERSION"));
+    if let Ok(exe) = std::env::current_exe() {
+        mpv.set_string("user-data/vega/exe", &exe.to_string_lossy());
+    }
     mpv.set_string("user-data/vega/cache-dir", &paths.data_dir.join("cache").to_string_lossy());
     mpv.set_string("user-data/vega/study", if settings.study { "yes" } else { "no" });
     Ok(())

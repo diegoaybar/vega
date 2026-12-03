@@ -1,5 +1,6 @@
 mod cli;
 mod config;
+mod discord;
 mod i18n;
 mod japanese;
 mod jimaku;
@@ -46,6 +47,7 @@ fn main() -> ExitCode {
         }
         Command::InstallShims(dir) => report(install_shims(dir.unwrap_or_else(|| paths.shims_dir.clone()))),
         Command::Plugins(sub) => report(plugins(sub, &paths)),
+        Command::DiscordIpc { app_id, state_file } => discord::run(&app_id, &state_file),
         Command::Play(options) => play(options, paths),
     }
 }
