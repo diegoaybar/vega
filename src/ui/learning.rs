@@ -94,29 +94,7 @@ fn is_japanese_track(lang: &str, title: &str) -> bool {
 
 /// mpv track languages are often ISO 639-2; Translation wants 639-1.
 pub fn translation_language(code: &str) -> String {
-    let code = code.to_ascii_lowercase();
-    let short = match code.as_str() {
-        "eng" => "en",
-        "jpn" => "ja",
-        "spa" => "es",
-        "por" => "pt",
-        "fre" | "fra" => "fr",
-        "ger" | "deu" => "de",
-        "ita" => "it",
-        "rus" => "ru",
-        "chi" | "zho" => "zh",
-        "kor" => "ko",
-        "ara" => "ar",
-        "ind" => "id",
-        "tha" => "th",
-        "vie" => "vi",
-        "tur" => "tr",
-        "pol" => "pl",
-        "dut" | "nld" => "nl",
-        c if c.len() == 2 => c,
-        _ => "",
-    };
-    short.to_owned()
+    translate::short_language(code)
 }
 
 /// "es-PE" → "es", but keep Chinese scripts ("zh-Hans").
@@ -481,6 +459,7 @@ impl Controller {
                 self.show_toast(tr(T::NoJapaneseSubs), 6.0);
             }
         }
+        self.apply_speech_settings(previous);
     }
 
     pub(super) fn ensure_dictionary(&self) {
@@ -704,7 +683,7 @@ impl Controller {
         self.replace_settings(next);
     }
 
-    fn replace_settings(&self, next: Settings) {
+    pub(super) fn replace_settings(&self, next: Settings) {
         if let Err(e) = next.save(&self.paths.config_dir) {
             eprintln!("vega: could not save settings: {e}");
         }

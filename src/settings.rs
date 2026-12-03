@@ -26,6 +26,11 @@ pub struct Settings {
     pub study: bool,
     pub study_script: StudyScript,
     pub study_pause: bool,
+    /// Generate subtitles from speech for videos that have none.
+    pub speech_subs: bool,
+    /// Spoken language to recognize: "auto" (the audio track's) or a code
+    /// from `speech::SPEECH_LANGUAGES`.
+    pub speech_language: String,
     /// Read from settings written by Vega 0.2 betas, which kept the Jimaku key
     /// here. It now belongs to the Anime extension; see `take_legacy_jimaku_key`.
     /// Never written back.
@@ -128,6 +133,8 @@ impl Default for Settings {
             study: false,
             study_script: StudyScript::Furigana,
             study_pause: true,
+            speech_subs: false,
+            speech_language: "auto".into(),
             legacy_jimaku_key: String::new(),
         }
     }
@@ -211,6 +218,8 @@ impl Settings {
                 "study" => s.study = parse_bool(value).unwrap_or(s.study),
                 "study-script" => s.study_script = StudyScript::parse(value).unwrap_or(s.study_script),
                 "study-pause" => s.study_pause = parse_bool(value).unwrap_or(s.study_pause),
+                "speech-subtitles" => s.speech_subs = parse_bool(value).unwrap_or(s.speech_subs),
+                "speech-language" if !value.is_empty() => s.speech_language = value.to_owned(),
                 "jimaku-key" => s.legacy_jimaku_key = value.chars().filter(|c| c.is_ascii_graphic()).collect(),
                 _ => {}
             }
@@ -224,7 +233,8 @@ impl Settings {
              language={}\nquality={}\nhdr={}\nauto-update={}\nclick-to-pause={}\n\
              sub-languages={}\naudio-languages={}\nsub-font={}\nsub-size={}\nsub-color={}\n\
              sub-outline={}\nsub-background={}\nsub-bold={}\nsub-position={}\nsub-override-ass={}\n\
-             translate={}\ntranslate-to={}\nstudy={}\nstudy-script={}\nstudy-pause={}\n",
+             translate={}\ntranslate-to={}\nstudy={}\nstudy-script={}\nstudy-pause={}\n\
+             speech-subtitles={}\nspeech-language={}\n",
             self.language,
             quality_key(self.quality),
             yes_no(self.hdr),
@@ -245,6 +255,8 @@ impl Settings {
             yes_no(self.study),
             self.study_script.key(),
             yes_no(self.study_pause),
+            yes_no(self.speech_subs),
+            self.speech_language,
         )
     }
 
@@ -301,6 +313,8 @@ mod tests {
             study: true,
             study_script: StudyScript::Romaji,
             study_pause: false,
+            speech_subs: true,
+            speech_language: "ja".into(),
             ..Default::default()
         };
         assert_eq!(Settings::parse(&s.serialize()), s);

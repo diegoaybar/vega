@@ -9,6 +9,8 @@ mod mpv;
 mod render;
 mod settings;
 #[cfg(target_os = "macos")]
+mod speech;
+#[cfg(target_os = "macos")]
 mod sys;
 #[cfg(target_os = "macos")]
 mod translate;

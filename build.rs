@@ -24,11 +24,14 @@ fn main() {
     build_swift_bridge();
 }
 
-/// Compiles swift/Translate.swift into a static library. Apple's Translation
-/// framework is Swift-only, so this is the one piece of Vega not in Rust.
+/// Compiles swift/*.swift into a static library. Apple's Translation and
+/// SpeechAnalyzer frameworks are Swift-only, so this is the one piece of Vega
+/// not in Rust.
 fn build_swift_bridge() {
-    let source = "swift/Translate.swift";
-    println!("cargo:rerun-if-changed={source}");
+    let sources = ["swift/Translate.swift", "swift/Speech.swift"];
+    for source in sources {
+        println!("cargo:rerun-if-changed={source}");
+    }
     let out = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR"));
     let arch = match env::var("CARGO_CFG_TARGET_ARCH").as_deref() {
         Ok("x86_64") => "x86_64",
@@ -38,12 +41,12 @@ fn build_swift_bridge() {
     let status = Command::new("xcrun")
         .args(["swiftc", "-emit-library", "-static", "-parse-as-library", "-O", "-swift-version", "5"])
         .args(["-module-name", "VegaTranslate", "-target", &format!("{arch}-apple-macos14.0")])
-        .arg(source)
+        .args(sources)
         .arg("-o")
         .arg(&lib)
         .status()
         .expect("xcrun swiftc not found; install the Xcode Command Line Tools");
-    assert!(status.success(), "compiling {source} failed");
+    assert!(status.success(), "compiling {sources:?} failed");
     println!("cargo:rustc-link-search=native={}", out.display());
     println!("cargo:rustc-link-lib=static=vegatranslate");
 
@@ -57,7 +60,7 @@ fn build_swift_bridge() {
         println!("cargo:rustc-link-search=native={sdk}/usr/lib/swift");
     }
     println!("cargo:rustc-link-arg=-Wl,-rpath,/usr/lib/swift");
-    for framework in ["Translation", "NaturalLanguage", "Foundation"] {
+    for framework in ["Translation", "NaturalLanguage", "Speech", "AVFoundation", "CoreMedia", "Foundation"] {
         println!("cargo:rustc-link-lib=framework={framework}");
     }
 }
