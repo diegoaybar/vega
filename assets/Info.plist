@@ -22,6 +22,8 @@
     <string>14.0</string>
     <key>LSApplicationCategoryType</key>
     <string>public.app-category.video</string>
+    <key>NSSpeechRecognitionUsageDescription</key>
+    <string>Vega can write subtitles for videos that have none by recognizing speech on this Mac. Audio never leaves your Mac.</string>
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSSupportsAutomaticGraphicsSwitching</key>

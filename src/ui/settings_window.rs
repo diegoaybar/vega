@@ -11,10 +11,11 @@ use objc2_foundation::NSString;
 use crate::config::{OptionKind, Plugin, Quality};
 use crate::i18n::{tr, LANGUAGES, T};
 use crate::settings::{normalize_color, Settings, StudyScript, TranslateMode, SUB_FONTS, TRANSLATE_LANGUAGES};
+use crate::speech::SPEECH_LANGUAGES;
 use crate::ui::widgets::{rect, system_font, PassView, WEIGHT_REGULAR};
 
 const WIDTH: f64 = 560.0;
-const HEIGHT: f64 = 560.0;
+const HEIGHT: f64 = 660.0;
 const LABEL_W: f64 = 200.0;
 const CONTROL_X: f64 = 228.0;
 const ROW_H: f64 = 34.0;
@@ -104,6 +105,9 @@ pub struct SettingsWindow {
     study: Retained<NSButton>,
     study_script: Retained<NSPopUpButton>,
     study_pause: Retained<NSButton>,
+    speech_subs: Retained<NSButton>,
+    speech_language: Retained<NSPopUpButton>,
+    speech_status: Retained<NSTextField>,
     restart_note: Retained<NSTextField>,
     update_status: Retained<NSTextField>,
     jimaku_status: Option<Retained<NSTextField>>,
@@ -337,6 +341,15 @@ impl SettingsWindow {
             TRANSLATE_LANGUAGES.iter().position(|(c, _)| *c == s.translate_to).map(|i| i + 1).unwrap_or(0);
         let translate_to = subs.popup(tr(T::TranslateTo), &target_items, target_index);
         subs.note(tr(T::TranslationHint));
+        subs.y += 8.0;
+        let speech_subs = subs.checkbox(tr(T::SpeechSubtitles), s.speech_subs);
+        let mut speech_items: Vec<&str> = vec![tr(T::Automatic)];
+        speech_items.extend(SPEECH_LANGUAGES.iter().map(|(_, name)| *name));
+        let speech_index =
+            SPEECH_LANGUAGES.iter().position(|(c, _)| *c == s.speech_language).map(|i| i + 1).unwrap_or(0);
+        let speech_language = subs.popup(tr(T::SpeechLanguage), &speech_items, speech_index);
+        subs.paragraph(tr(T::SpeechHint), 3);
+        let speech_status = subs.note("");
 
         let mut learn = Form::new(mtm, target);
         let study = learn.checkbox(tr(T::StudyLine), s.study);
@@ -385,6 +398,9 @@ impl SettingsWindow {
             study,
             study_script,
             study_pause,
+            speech_subs,
+            speech_language,
+            speech_status,
             restart_note,
             update_status,
             jimaku_status,
@@ -401,6 +417,11 @@ impl SettingsWindow {
         self.translate.selectItemAtIndex(translate as isize);
         self.study.setState(s.study.into());
         self.sub_sync.setState(s.sub_sync.into());
+        self.speech_subs.setState(s.speech_subs.into());
+    }
+
+    pub fn set_speech_status(&self, text: &str) {
+        self.speech_status.setStringValue(&NSString::from_str(text));
     }
 
     pub fn set_update_status(&self, text: &str) {
@@ -542,6 +563,13 @@ impl SettingsWindow {
                 .copied()
                 .unwrap_or(StudyScript::Furigana),
             study_pause: on(&self.study_pause),
+            speech_subs: on(&self.speech_subs),
+            speech_language: match self.speech_language.indexOfSelectedItem() {
+                i if i <= 0 => "auto".to_owned(),
+                i => {
+                    SPEECH_LANGUAGES.get(i as usize - 1).map(|(c, _)| (*c).to_owned()).unwrap_or_else(|| "auto".into())
+                }
+            },
             legacy_jimaku_key: String::new(),
         }
     }

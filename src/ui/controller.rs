@@ -43,6 +43,8 @@ use crate::updater::{self, Release};
 mod learning;
 #[path = "subsync.rs"]
 mod subsync;
+#[path = "speech_subs.rs"]
+mod speech_subs;
 
 use crate::ui::study::StudyView;
 use learning::Learning;
@@ -244,6 +246,7 @@ const SUB_STUDY: isize = 7;
 const SUB_TRANSLATE: isize = 8;
 const SUB_SYNC_NOW: isize = 9;
 const SUB_SYNC_AUTO: isize = 10;
+const SUB_SPEECH: isize = 11;
 
 pub struct Controller {
     mtm: MainThreadMarker,
@@ -259,6 +262,7 @@ pub struct Controller {
     study_view: Retained<StudyView>,
     learning: RefCell<Learning>,
     subsync: RefCell<subsync::SubSync>,
+    speech: RefCell<speech_subs::SpeechSubs>,
     plugins_menu: Retained<NSMenu>,
     now_playing: Option<NowPlaying>,
     state: RefCell<State>,
@@ -577,6 +581,7 @@ impl Controller {
             study_view,
             learning: RefCell::new(Learning::default()),
             subsync: RefCell::new(subsync::SubSync::default()),
+            speech: RefCell::new(speech_subs::SpeechSubs::default()),
             plugins_menu,
             now_playing,
             state: RefCell::new(State {
@@ -678,6 +683,7 @@ impl Controller {
                 }
             }
             Event::StartFile => {
+                self.stop_speech();
                 self.state.borrow_mut().started = true;
                 self.subsync_new_file();
                 self.set_buffering(true);
@@ -718,6 +724,7 @@ impl Controller {
         self.add_external_tracks();
         self.thumbs.set_source(self.thumbnail_source());
         self.load_chapters();
+        self.speech_file_loaded();
         if let Some(msg) = &self.opts.term_playing_msg {
             let text = self.mpv.expand_text(msg).unwrap_or_else(|| msg.clone());
             let mut out = std::io::stdout().lock();
@@ -1865,6 +1872,7 @@ impl Controller {
             s.shutting_down = true;
         }
         self.close_word_card(false);
+        self.speech.borrow_mut().stop_now();
         self.window.orderOut(None);
         self.mpv.clear_wakeup_callback();
         self.mpv.set_bool("mute", true);
@@ -1987,6 +1995,12 @@ impl Controller {
             let s = self.settings.borrow();
             (s.study, s.translate != crate::settings::TranslateMode::Off)
         };
+        menu.addItem(&self.menu_item(tr(T::SpeechSubtitles), action, SUB_SPEECH, self.speech_active()));
+        if let Some(status) = self.speech_status() {
+            let line = self.menu_item(&format!("    {status}"), action, 0, false);
+            line.setEnabled(false);
+            menu.addItem(&line);
+        }
         menu.addItem(&self.menu_item(tr(T::TranslateSubtitles), action, SUB_TRANSLATE, translating));
         menu.addItem(&self.menu_item(tr(T::StudyLine), action, SUB_STUDY, study));
     }
@@ -2002,6 +2016,7 @@ impl Controller {
             SUB_TRANSLATE => self.toggle_translate(),
             SUB_SYNC_NOW => self.sync_subtitles_now(),
             SUB_SYNC_AUTO => self.toggle_sub_sync(),
+            SUB_SPEECH => self.toggle_speech(),
             SUB_LOAD_FILE => {
                 let panel = NSOpenPanel::openPanel(self.mtm);
                 panel.setAllowsMultipleSelection(false);

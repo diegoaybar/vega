@@ -74,6 +74,36 @@ pub fn translate(text: &str, source: &str, target: &str, done: impl FnOnce(Outco
     unsafe { vega_translate(id, text.as_ptr(), source.as_ptr(), target.as_ptr(), on_translated) };
 }
 
+/// mpv track languages are often ISO 639-2 ("jpn"); Apple's frameworks want
+/// 639-1 ("ja"). Unknown or undetermined codes give "".
+pub fn short_language(code: &str) -> String {
+    let code = code.to_ascii_lowercase();
+    let short = match code.as_str() {
+        "eng" => "en",
+        "jpn" => "ja",
+        "spa" => "es",
+        "por" => "pt",
+        "fre" | "fra" => "fr",
+        "ger" | "deu" => "de",
+        "ita" => "it",
+        "rus" => "ru",
+        "chi" | "zho" => "zh",
+        "kor" => "ko",
+        "ara" => "ar",
+        "ind" => "id",
+        "tha" => "th",
+        "vie" => "vi",
+        "tur" => "tr",
+        "pol" => "pl",
+        "dut" | "nld" => "nl",
+        "hin" => "hi",
+        "yue" => "yue",
+        c if c.len() == 2 => c,
+        _ => "",
+    };
+    short.to_owned()
+}
+
 /// Line cache with a bound so long sessions don't grow without limit.
 #[derive(Default)]
 pub struct Cache {
