@@ -25,6 +25,7 @@ use crate::mpv::{EndReason, Event, Format, Mpv, Value};
 use crate::render::VideoRenderer;
 use crate::settings::Settings;
 use crate::sys::{self, main_async, Color, DisplaySleepGuard};
+use crate::thumbs::{self, Thumbnailer};
 use crate::ui::bridge::{Bridge, RootView};
 use crate::ui::keys;
 use crate::ui::menu;
@@ -33,7 +34,8 @@ use crate::ui::plugins::{self, PluginRequest};
 use crate::ui::settings_window::{SettingsTab, SettingsWindow};
 use crate::ui::widgets::{
     self, add_text_shadow, glass_panel, icon_button, label, mono_digit_font, rect, set_button_symbol, system_font,
-    text_button, DragPhase, Panel, PassView, SliderKind, SliderView, WEIGHT_BOLD, WEIGHT_MEDIUM, WEIGHT_SEMIBOLD,
+    text_button, DragPhase, Panel, PassView, PreviewLayout, ScrubPreview, SliderKind, SliderView, WEIGHT_BOLD,
+    WEIGHT_MEDIUM, WEIGHT_SEMIBOLD,
 };
 use crate::updater::{self, Release};
 
@@ -157,6 +159,7 @@ struct Ui {
     elapsed: Retained<NSTextField>,
     remaining: Retained<NSTextField>,
     scrubber: Retained<SliderView>,
+    preview: ScrubPreview,
     spinner: Retained<NSProgressIndicator>,
     toast: Panel,
     toast_label: Retained<NSTextField>,
@@ -207,6 +210,10 @@ struct State {
     drawable: (i32, i32),
     view_size: (i64, i64),
     shutting_down: bool,
+    /// Chapter start times and titles, for the scrub preview.
+    chapters: Vec<(f64, String)>,
+    /// The time the scrub preview shows, while it is up.
+    preview_time: Option<f64>,
 }
 
 #[derive(Debug, Clone)]
@@ -258,6 +265,7 @@ pub struct Controller {
     quality: Quality,
     settings_window: RefCell<Option<SettingsWindow>>,
     update: RefCell<UpdateState>,
+    thumbs: Thumbnailer,
     /// The last Jimaku key checked and what Jimaku said about it.
     jimaku_key_status: RefCell<(String, crate::jimaku::KeyStatus)>,
 }
@@ -461,6 +469,8 @@ fn build_ui(mtm: MainThreadMarker, root: &RootView, bridge: &Bridge) -> Ui {
         container.addSubview(&p.outer);
     }
     container.addSubview(&title);
+    let preview = ScrubPreview::new(mtm);
+    container.addSubview(&preview.view);
     root.addSubview(&spinner);
 
     let toast = glass_panel(mtm, PILL_H / 2.0);
@@ -501,6 +511,7 @@ fn build_ui(mtm: MainThreadMarker, root: &RootView, bridge: &Bridge) -> Ui {
         elapsed,
         remaining,
         scrubber,
+        preview,
         spinner,
         toast,
         toast_label,
@@ -576,6 +587,7 @@ impl Controller {
             settings_window: RefCell::new(None),
             update: RefCell::new(UpdateState::default()),
             jimaku_key_status: RefCell::new((String::new(), crate::jimaku::KeyStatus::Empty)),
+            thumbs: Thumbnailer::new(quality == Quality::Efficient, thumbnail_landed),
         });
 
         controller.populate_plugins_menu();
@@ -659,6 +671,8 @@ impl Controller {
             Event::StartFile => {
                 self.state.borrow_mut().started = true;
                 self.set_buffering(true);
+                self.thumbs.set_source(None);
+                self.hide_preview();
             }
             Event::FileLoaded => self.file_loaded(),
             Event::EndFile { reason: EndReason::Error, error } => {
@@ -692,6 +706,8 @@ impl Controller {
         }
         self.update_media_chrome();
         self.add_external_tracks();
+        self.thumbs.set_source(self.thumbnail_source());
+        self.load_chapters();
         if let Some(msg) = &self.opts.term_playing_msg {
             let text = self.mpv.expand_text(msg).unwrap_or_else(|| msg.clone());
             let mut out = std::io::stdout().lock();
@@ -780,6 +796,10 @@ impl Controller {
                     self.quit();
                 } else if value.as_bool() && started {
                     self.set_buffering(false);
+                }
+                if value.as_bool() {
+                    self.thumbs.set_source(None);
+                    self.hide_preview();
                 }
             }
             PROP_CACHE_PAUSE => {
@@ -1029,6 +1049,7 @@ impl Controller {
         if self.pointer_inside(event.locationInWindow()) {
             self.pointer_activity();
         }
+        self.hover_scrubber(event.locationInWindow());
     }
 
     fn pointer_inside(&self, window_point: NSPoint) -> bool {
@@ -1042,6 +1063,9 @@ impl Controller {
             let s = self.state.borrow();
             (s.has_media, s.scrubbing)
         };
+        if !scrubbing {
+            self.hide_preview();
+        }
         if has_media && !scrubbing && !self.ui.volume.is_dragging() {
             self.hide_controls(false);
         }
@@ -1162,6 +1186,7 @@ impl Controller {
             }
             s.controls_visible = false;
         }
+        self.hide_preview();
         let titlebar = self.titlebar_view();
         if fade {
             animate_alpha(&self.ui.container, 0.0);
@@ -1264,17 +1289,145 @@ impl Controller {
                     return;
                 }
                 let target = value * duration;
-                self.state.borrow_mut().scrubbing = phase != DragPhase::End;
+                let end = phase == DragPhase::End;
+                self.state.borrow_mut().scrubbing = !end;
                 self.set_time_labels(target, duration);
-                let t = format!("{target:.3}");
-                let flags = if phase == DragPhase::End { "absolute+exact" } else { "absolute+keyframes" };
-                self.command(&["seek", &t, flags]);
+                // With frame previews, dragging only moves the preview and the
+                // player seeks once, on release; streams stay smooth that way.
+                let live = !self.thumbs.has_source() || self.state.borrow().video_size.is_none();
+                if end || live {
+                    let t = format!("{target:.3}");
+                    let flags = if end { "absolute+exact" } else { "absolute+keyframes" };
+                    self.command(&["seek", &t, flags]);
+                }
+                if end {
+                    let p = self.window.mouseLocationOutsideOfEventStream();
+                    self.hover_scrubber(p);
+                } else {
+                    self.show_preview(target);
+                }
             }
             SliderKind::Volume => {
                 self.mpv.set_f64("volume", (value * 100.0).round());
                 if self.state.borrow().muted {
                     self.mpv.set_bool("mute", false);
                 }
+            }
+        }
+    }
+
+    /// How the thumbnail instance can open the current file, or `None` when
+    /// it has no moving picture to preview (audio, cover art, still images).
+    fn thumbnail_source(&self) -> Option<thumbs::Source> {
+        self.mpv.get_string("current-tracks/video/id")?;
+        for flag in ["current-tracks/video/albumart", "current-tracks/video/image"] {
+            if self.mpv.get_bool(flag) == Some(true) {
+                return None;
+            }
+        }
+        let url = self
+            .mpv
+            .get_string("stream-open-filename")
+            .filter(|u| !u.is_empty())
+            .or_else(|| self.mpv.get_string("path"))?;
+        let options = thumbs::NETWORK_OPTIONS
+            .iter()
+            .filter_map(|name| self.mpv.get_string(name).filter(|v| !v.is_empty()).map(|v| ((*name).to_owned(), v)))
+            .collect();
+        Some(thumbs::Source { url, options })
+    }
+
+    /// Plugins (skip-intro and the like) can add chapters at any time, so
+    /// this runs again whenever the preview comes up.
+    fn load_chapters(&self) {
+        let count = self.mpv.get_i64("chapter-list/count").unwrap_or(0).clamp(0, 1000);
+        let chapters = (0..count)
+            .filter_map(|i| {
+                let time = self.mpv.get_f64(&format!("chapter-list/{i}/time"))?;
+                let title = self.mpv.get_string(&format!("chapter-list/{i}/title")).unwrap_or_default();
+                Some((time, title))
+            })
+            .collect();
+        self.state.borrow_mut().chapters = chapters;
+    }
+
+    /// Shows or hides the preview for the pointer at `window_point`.
+    fn hover_scrubber(&self, window_point: NSPoint) {
+        let (visible, has_media, scrubbing, duration) = {
+            let s = self.state.borrow();
+            (s.controls_visible, s.has_media, s.scrubbing, s.duration)
+        };
+        if scrubbing {
+            return;
+        }
+        let p = self.root.convertPoint_fromView(window_point, None);
+        let on_track = {
+            let local = self.ui.scrubber.convertPoint_fromView(window_point, None);
+            local.x >= 0.0 && local.x <= self.ui.scrubber.bounds().size.width
+        };
+        if !visible || !has_media || duration <= 0.0 || !on_track || !self.ui.scrub_panel.contains(p) {
+            self.hide_preview();
+            return;
+        }
+        self.show_preview(self.ui.scrubber.value_at(window_point) * duration);
+    }
+
+    fn show_preview(&self, time: f64) {
+        let (duration, video, first) = {
+            let mut s = self.state.borrow_mut();
+            let first = s.preview_time.replace(time).is_none();
+            (s.duration, s.video_size, first)
+        };
+        if duration <= 0.0 {
+            return;
+        }
+        if first {
+            self.load_chapters();
+        }
+        {
+            let s = self.state.borrow();
+            self.ui.preview.set_text(&format_time(time), chapter_at(&s.chapters, time));
+        }
+        let preview = video.and_then(|_| self.thumbs.request(time, duration, low_power_mode()));
+        let b = self.root.bounds();
+        let frame = preview.as_ref().map(|p| {
+            let aspect = match (&p.image, video) {
+                (Some(img), _) => img.width as f64 / img.height as f64,
+                (None, Some((w, h))) if h > 0 => w as f64 / h as f64,
+                _ => 16.0 / 9.0,
+            };
+            preview_frame_size((b.size.width * 0.18).clamp(150.0, 220.0), aspect)
+        });
+        if let Some(p) = &preview {
+            let image = p.image.as_ref().map_or(ptr::null(), |t| t.image.as_ptr());
+            self.ui.preview.set_image(image, p.exact);
+        }
+        // The card covers the title's spot, as on Apple TV.
+        self.ui.title.setHidden(true);
+        self.ui.preview.layout(&PreviewLayout {
+            anchor_x: self.ui.scrubber.x_in(&self.ui.container, time / duration),
+            bar_top: self.ui.scrub_panel.outer.frame().origin.y,
+            min_x: MARGIN,
+            max_x: b.size.width - MARGIN,
+            frame,
+        });
+    }
+
+    fn hide_preview(&self) {
+        let was_up = self.state.borrow_mut().preview_time.take().is_some();
+        if was_up || self.ui.preview.is_visible() {
+            self.ui.preview.hide();
+            self.thumbs.end_hover();
+            self.ui.title.setHidden(false);
+        }
+    }
+
+    /// A frame landed in the thumbnail cache (posted from its worker thread).
+    pub fn thumbnail_ready(&self, generation: u64, _bucket: u32) {
+        let time = self.state.borrow().preview_time;
+        if let Some(time) = time {
+            if generation == self.thumbs.generation() {
+                self.show_preview(time);
             }
         }
     }
@@ -1715,12 +1868,16 @@ impl Controller {
 
         let renderer = self.renderer.borrow_mut().take();
         let mpv = Arc::clone(&self.mpv);
+        let thumbs = self.thumbs.stop();
         let (done_tx, done_rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             if let Some(mut r) = renderer {
                 r.stop();
             }
             mpv.terminate();
+            if let Some(t) = thumbs {
+                let _ = t.join();
+            }
             let _ = done_tx.send(());
         });
         if done_rx.recv_timeout(Duration::from_millis(700)).is_err() {
@@ -2089,6 +2246,28 @@ impl Controller {
 }
 
 /// A Unix time as a short, localized date and time.
+fn thumbnail_landed(generation: u64, bucket: u32) {
+    sys::main_async(move || crate::ui::with_controller(|c| c.thumbnail_ready(generation, bucket)));
+}
+
+/// The title of the chapter playing at `time`.
+fn chapter_at(chapters: &[(f64, String)], time: f64) -> &str {
+    chapters.iter().rev().find(|(start, _)| *start <= time).map_or("", |(_, title)| title.as_str())
+}
+
+/// The preview frame's size in points: `width` wide at the video's aspect,
+/// narrower for portrait video so it never gets taller than 3/4 of `width`.
+fn preview_frame_size(width: f64, aspect: f64) -> (f64, f64) {
+    let aspect = if aspect.is_finite() && aspect > 0.0 { aspect } else { 16.0 / 9.0 };
+    let height = width / aspect;
+    let max_h = width * 0.75;
+    if height > max_h {
+        (max_h * aspect, max_h)
+    } else {
+        (width, height)
+    }
+}
+
 fn format_date(secs: u64) -> String {
     use objc2_foundation::{NSDate, NSDateFormatter, NSDateFormatterStyle};
     let date = NSDate::dateWithTimeIntervalSince1970(secs as f64);
@@ -2136,7 +2315,7 @@ fn animate_alpha(view: &NSView, alpha: f64) {
 
 #[cfg(test)]
 mod tests {
-    use super::format_time;
+    use super::{chapter_at, format_time, preview_frame_size};
 
     #[test]
     fn source_resolution_drawable() {
@@ -2145,6 +2324,23 @@ mod tests {
         assert_eq!(drawable_size(2560.0, 1664.0, Some((3840, 2160)), true), (2560, 1664));
         assert_eq!(drawable_size(2560.0, 1664.0, Some((1920, 1080)), false), (2560, 1664));
         assert_eq!(drawable_size(1000.0, 500.0, None, true), (1000, 500));
+    }
+
+    #[test]
+    fn chapter_lookup() {
+        let chapters = vec![(0.0, "Intro".to_owned()), (90.0, "Part A".to_owned()), (600.0, "Credits".to_owned())];
+        assert_eq!(chapter_at(&chapters, 10.0), "Intro");
+        assert_eq!(chapter_at(&chapters, 90.0), "Part A");
+        assert_eq!(chapter_at(&chapters, 1200.0), "Credits");
+        assert_eq!(chapter_at(&[], 5.0), "");
+        assert_eq!(chapter_at(&chapters[1..], 5.0), "");
+    }
+
+    #[test]
+    fn preview_frame_keeps_aspect() {
+        assert_eq!(preview_frame_size(192.0, 16.0 / 9.0), (192.0, 108.0));
+        assert_eq!(preview_frame_size(200.0, 0.5), (75.0, 150.0));
+        assert_eq!(preview_frame_size(160.0, 0.0), (160.0, 90.0));
     }
 
     #[test]

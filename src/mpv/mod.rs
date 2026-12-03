@@ -265,12 +265,70 @@ impl Mpv {
     }
 
     pub fn next_event(&self) -> Option<Event> {
-        let ev = unsafe { &*ffi::mpv_wait_event(self.raw(), 0.0) };
+        self.wait_event(0.0)
+    }
+
+    /// Waits up to `timeout` seconds for the next event. Only for a handle
+    /// that no other thread drains.
+    pub fn wait_event(&self, timeout: f64) -> Option<Event> {
+        let ev = unsafe { &*ffi::mpv_wait_event(self.raw(), timeout) };
         if ev.event_id == ffi::MPV_EVENT_NONE {
             return None;
         }
         Some(unsafe { decode_event(ev) })
     }
+
+    /// `screenshot-raw video`: the current frame after video filters, as bgr0
+    /// (B, G, R, unused) rows of `stride` bytes.
+    pub fn screenshot_raw(&self) -> Option<RawImage> {
+        let mut node = ffi::mpv_node { u: ffi::mpv_node_value { int64: 0 }, format: ffi::MPV_FORMAT_NONE };
+        let rc = Self::with_args(&["screenshot-raw", "video"], |p| unsafe {
+            ffi::mpv_command_ret(self.raw(), p, &mut node)
+        });
+        if rc < 0 {
+            return None;
+        }
+        let image = unsafe { raw_image_from_node(&node) };
+        unsafe { ffi::mpv_free_node_contents(&mut node) };
+        image
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct RawImage {
+    pub width: usize,
+    pub height: usize,
+    pub stride: usize,
+    pub data: Vec<u8>,
+}
+
+unsafe fn raw_image_from_node(node: &ffi::mpv_node) -> Option<RawImage> {
+    if node.format != ffi::MPV_FORMAT_NODE_MAP || node.u.list.is_null() {
+        return None;
+    }
+    let list = &*(node.u.list as *const ffi::mpv_node_list);
+    let (mut w, mut h, mut stride, mut format, mut data) = (0i64, 0i64, 0i64, String::new(), None);
+    for i in 0..list.num.max(0) as usize {
+        let key = lossy(*list.keys.add(i));
+        let value = &*list.values.add(i);
+        match (key.as_str(), value.format) {
+            ("w", ffi::MPV_FORMAT_INT64) => w = value.u.int64,
+            ("h", ffi::MPV_FORMAT_INT64) => h = value.u.int64,
+            ("stride", ffi::MPV_FORMAT_INT64) => stride = value.u.int64,
+            ("format", ffi::MPV_FORMAT_STRING) => format = lossy(value.u.string),
+            ("data", ffi::MPV_FORMAT_BYTE_ARRAY) if !value.u.list.is_null() => {
+                let bytes = &*(value.u.list as *const ffi::mpv_byte_array);
+                if !bytes.data.is_null() {
+                    data = Some(std::slice::from_raw_parts(bytes.data as *const u8, bytes.size).to_vec());
+                }
+            }
+            _ => {}
+        }
+    }
+    let data = data?;
+    let (width, height, stride) = (usize::try_from(w).ok()?, usize::try_from(h).ok()?, usize::try_from(stride).ok()?);
+    let fits = width > 0 && height > 0 && stride >= width * 4 && data.len() >= stride * height;
+    (fits && (format == "bgr0" || format == "bgra")).then_some(RawImage { width, height, stride, data })
 }
 
 impl Mpv {
