@@ -15,6 +15,7 @@ use crate::japanese::tokenize::Token;
 use crate::settings::StudyScript;
 use crate::ui::widgets::{rect, system_font, WEIGHT_MEDIUM, WEIGHT_REGULAR, WEIGHT_SEMIBOLD};
 use crate::ui::with_controller;
+use crate::wordbook::Status;
 
 const TRACKING_OPTIONS: usize = 0x01 | 0x02 | 0x80 | 0x200;
 
@@ -42,6 +43,8 @@ pub struct StudyIvars {
     /// Character range (start, len) of the word whose card is open.
     selected: Cell<Option<(usize, usize)>>,
     height: Cell<f64>,
+    /// Wordbook status of each token, for colouring.
+    marks: RefCell<Vec<Option<Status>>>,
 }
 
 define_class!(
@@ -195,6 +198,7 @@ impl StudyView {
             hover: Cell::new(None),
             selected: Cell::new(None),
             height: Cell::new(0.0),
+            marks: RefCell::new(Vec::new()),
         };
         let this = Self::alloc(mtm).set_ivars(ivars);
         let view: Retained<Self> = unsafe { msg_send![super(this), initWithFrame: rect(0.0, 0.0, 100.0, 40.0)] };
@@ -214,8 +218,21 @@ impl StudyView {
 
     pub fn set_tokens(&self, tokens: Vec<Token>) {
         *self.ivars().tokens.borrow_mut() = tokens;
+        self.ivars().marks.borrow_mut().clear();
         self.ivars().hover.set(None);
         self.ivars().selected.set(None);
+    }
+
+    /// Colours saved words: one entry per token.
+    pub fn set_marks(&self, marks: Vec<Option<Status>>) {
+        if *self.ivars().marks.borrow() != marks {
+            *self.ivars().marks.borrow_mut() = marks;
+            self.setNeedsDisplay(true);
+        }
+    }
+
+    pub fn tokens(&self) -> Vec<Token> {
+        self.ivars().tokens.borrow().clone()
     }
 
     pub fn token(&self, index: usize) -> Option<Token> {
@@ -372,6 +389,9 @@ impl StudyView {
         let hover = self.ivars().hover.get();
         let selected = self.ivars().selected.get();
         let tokens = self.ivars().tokens.borrow();
+        let marks = self.ivars().marks.borrow();
+        let learning_color = NSColor::colorWithSRGBRed_green_blue_alpha(1.0, 0.8, 0.3, 1.0);
+        let known_color = NSColor::colorWithSRGBRed_green_blue_alpha(0.45, 0.9, 0.55, 0.9);
         for placed in self.ivars().placed.borrow().iter() {
             let token = &tokens[placed.index];
             let in_selection = selected.is_some_and(|(s, l)| token.start < s + l && token.start + token.len > s);
@@ -383,10 +403,18 @@ impl StudyView {
                 NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(bg, 6.0, 6.0).fill();
             }
             let (x0, y0) = (placed.rect.origin.x, placed.rect.origin.y);
+            let mark = marks.get(placed.index).copied().flatten();
+            let color = if mark == Some(Status::Learning) { &learning_color } else { &white };
+            if mark == Some(Status::Known) && placed.word {
+                known_color.setFill();
+                let r = placed.rect;
+                let line_y = y0 + ruby_h + main_h - size * 0.12;
+                NSBezierPath::fillRect(rect(r.origin.x + 2.0, line_y, r.size.width - 4.0, (size * 0.07).max(2.0)));
+            }
             for piece in &placed.pieces {
                 let tw = text_size(&piece.text, &main_font).width;
                 let main_y = y0 + ruby_h + (main_h - size * 1.2) / 2.0;
-                draw_text(&piece.text, &main_font, &white, NSPoint::new(x0 + piece.x + (piece.w - tw) / 2.0, main_y));
+                draw_text(&piece.text, &main_font, color, NSPoint::new(x0 + piece.x + (piece.w - tw) / 2.0, main_y));
                 if let Some(ruby) = &piece.ruby {
                     let rw = text_size(ruby, &ruby_font).width;
                     let at = NSPoint::new(x0 + piece.x + (piece.w - rw) / 2.0, y0 + 1.0);

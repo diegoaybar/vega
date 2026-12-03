@@ -19,6 +19,7 @@ use crate::japanese::kanji::Kanji;
 use crate::japanese::romaji::to_romaji;
 use crate::ui::study::japanese_font;
 use crate::ui::widgets::{rect, system_font, WEIGHT_MEDIUM, WEIGHT_REGULAR, WEIGHT_SEMIBOLD};
+use crate::wordbook::Status;
 
 const CARD_W: f64 = 360.0;
 const PAD: f64 = 14.0;
@@ -341,8 +342,12 @@ pub struct WordPopover {
     dictionary: Retained<NSMutableAttributedString>,
     translation: RefCell<LineTranslation>,
     tab: Cell<isize>,
+    /// New / Learning / Known: the word's place in the wordbook.
+    status: Retained<NSSegmentedControl>,
     /// Headword shown on the card, for Look Up, Copy and the wordbook.
     pub word: String,
+    pub reading: String,
+    pub gloss: String,
     /// Line the card belongs to, so a late translation lands in the right card.
     pub line: String,
 }
@@ -394,7 +399,12 @@ impl WordPopover {
         let footer = NSTextField::labelWithString(&NSString::from_str(ATTRIBUTION), mtm);
         footer.setFont(Some(&system_font(10.0, WEIGHT_REGULAR)));
         footer.setTextColor(Some(&NSColor::tertiaryLabelColor()));
-        let mut controls = extra;
+        let status =
+            segmented(&[tr(T::WordNew), tr(T::WordLearning), tr(T::WordKnown)], target, sel!(studyWordStatus:));
+        status.setControlSize(NSControlSize::Small);
+        status.setToolTip(Some(&NSString::from_str(tr(T::WordbookTip))));
+        let mut controls = vec![Retained::into_super(Retained::into_super(status.clone()))];
+        controls.extend(extra);
         for (title, action) in [(tr(T::LookUp), sel!(studyLookUp:)), (tr(T::Copy), sel!(studyCopy:))] {
             controls.push(Retained::into_super(Retained::into_super(small_button(title, target, action))));
         }
@@ -425,11 +435,39 @@ impl WordPopover {
             dictionary: dictionary_text(card),
             translation: RefCell::new(LineTranslation::Pending),
             tab: Cell::new(TAB_DICTIONARY),
+            status,
             word: card.headword(),
+            reading: card.headword_reading(),
+            gloss: card.found.as_ref().map(short_gloss).unwrap_or_default(),
             line: line.to_owned(),
         };
         this.show_tab(tab);
         this
+    }
+
+    /// Shows the word's wordbook status (None = not saved).
+    pub fn set_status(&self, status: Option<Status>) {
+        self.status.setSelectedSegment(match status {
+            None => 0,
+            Some(Status::Learning) => 1,
+            Some(Status::Known) => 2,
+        });
+    }
+
+    /// The status the user picked.
+    pub fn selected_status(&self) -> Option<Status> {
+        match self.status.selectedSegment() {
+            1 => Some(Status::Learning),
+            2 => Some(Status::Known),
+            _ => None,
+        }
+    }
+
+    pub fn translation(&self) -> Option<String> {
+        match &*self.translation.borrow() {
+            LineTranslation::Done(t) => Some(t.clone()),
+            _ => None,
+        }
     }
 
     /// The tab the user picked in the segmented control.

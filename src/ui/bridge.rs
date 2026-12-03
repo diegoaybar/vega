@@ -106,6 +106,11 @@ define_class!(
             with_controller(|c| c.toggle_transcript());
         }
 
+        #[unsafe(method(studyWordStatus:))]
+        fn study_word_status(&self, _sender: Option<&AnyObject>) {
+            with_controller(|c| c.study_word_status());
+        }
+
         #[unsafe(method(studyCopy:))]
         fn study_copy(&self, _sender: Option<&AnyObject>) {
             with_controller(|c| c.study_copy());

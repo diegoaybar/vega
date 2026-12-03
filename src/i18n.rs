@@ -166,6 +166,11 @@ pub enum T {
     Transcript,
     TranscriptNeedsFile,
     TranscriptNoSubtitles,
+    WordNew,
+    WordLearning,
+    WordKnown,
+    WordbookTip,
+    WordbookSaveFailed,
 }
 
 pub fn tr(key: T) -> &'static str {
@@ -1070,6 +1075,51 @@ fn table(key: T) -> [&'static str; 7] {
             "Keine Untertitel. Schalte eine Untertitelspur ein.",
             "字幕がありません。字幕トラックをオンにしてください。",
             "没有字幕。请打开字幕轨道。",
+        ],
+        WordNew => [
+            "New",
+            "Nueva",
+            "Nova",
+            "Nouveau",
+            "Neu",
+            "未登録",
+            "未收藏",
+        ],
+        WordLearning => [
+            "Learning",
+            "Aprendiendo",
+            "Aprendendo",
+            "En cours",
+            "Lerne ich",
+            "学習中",
+            "学习中",
+        ],
+        WordKnown => [
+            "Known",
+            "Conocida",
+            "Conhecida",
+            "Connu",
+            "Kann ich",
+            "既知",
+            "已掌握",
+        ],
+        WordbookTip => [
+            "Save this word to your wordbook with its sentence",
+            "Guarda esta palabra en tu vocabulario con su frase",
+            "Salve esta palavra no seu vocabulário com a frase",
+            "Enregistrer ce mot et sa phrase dans votre carnet",
+            "Wort mit seinem Satz im Vokabelheft speichern",
+            "この単語を文と一緒に単語帳に保存",
+            "将此单词连同句子保存到单词本",
+        ],
+        WordbookSaveFailed => [
+            "Couldn’t save the wordbook: {}",
+            "No se pudo guardar el vocabulario: {}",
+            "Não foi possível salvar o vocabulário: {}",
+            "Impossible d’enregistrer le carnet : {}",
+            "Vokabelheft konnte nicht gespeichert werden: {}",
+            "単語帳を保存できませんでした: {}",
+            "无法保存单词本：{}",
         ],
     }
 }

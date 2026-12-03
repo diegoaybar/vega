@@ -28,6 +28,7 @@ use crate::translate::{self, Outcome};
 use crate::ui::study::StudyView;
 use crate::ui::transcript::{TranscriptPanel, PANEL_W};
 use crate::ui::wordcard::{Card, LineTranslation, WordPopover};
+use crate::wordbook::{self, Word, Wordbook};
 
 pub const PROP_SUB_TEXT: u64 = 100;
 pub const PROP_SECONDARY_TEXT: u64 = 101;
@@ -80,6 +81,8 @@ pub struct Learning {
     /// Translation can't work right now (no pack / old macOS); show originals.
     translate_blocked: bool,
     transcript: Option<TranscriptPanel>,
+    /// Loaded the first time it's needed.
+    wordbook: Option<Wordbook>,
     transcript_open: bool,
     pub dict: DictState,
     pub translations: translate::Cache,
@@ -294,6 +297,7 @@ impl Controller {
         self.study_view.set_tokens(tokens);
         self.close_word_card(false);
         self.learning.borrow_mut().jp_line = line;
+        self.refresh_marks();
         self.layout_study();
     }
 
@@ -516,6 +520,7 @@ impl Controller {
         match result {
             Ok(d) => {
                 self.learning.borrow_mut().dict = DictState::Ready(Arc::new(d));
+                self.refresh_marks();
                 if announce {
                     self.show_toast(tr(T::DictReady), 2.5);
                 }
@@ -564,6 +569,7 @@ impl Controller {
         if pause && playing {
             self.mpv.set_bool("pause", true);
         }
+        popover.set_status(self.with_wordbook(|b| b.status(&popover.word)));
         let Some(anchor) = self.study_view.word_rect(index) else { return };
         popover.show(anchor, &self.study_view);
         {
@@ -618,6 +624,100 @@ impl Controller {
         if let Some(p) = self.learning.borrow().popover.as_ref().filter(|p| p.line == line) {
             p.set_translation(state);
         }
+    }
+
+    pub(super) fn with_wordbook<R>(&self, f: impl FnOnce(&mut Wordbook) -> R) -> R {
+        let mut l = self.learning.borrow_mut();
+        let book = l.wordbook.get_or_insert_with(|| Wordbook::load(&self.paths.data_dir));
+        f(book)
+    }
+
+    pub(super) fn save_wordbook(&self) {
+        let result = self.with_wordbook(|b| b.save());
+        if let Err(e) = result {
+            self.show_toast(&trf(T::WordbookSaveFailed, &e.to_string()), 5.0);
+        }
+    }
+
+    /// Colours the words on the study line that are in the wordbook.
+    fn refresh_marks(&self) {
+        let dict = match &self.learning.borrow().dict {
+            DictState::Ready(d) => Some(Arc::clone(d)),
+            _ => None,
+        };
+        let tokens = self.study_view.tokens();
+        if tokens.is_empty() || self.with_wordbook(|b| b.words.is_empty()) {
+            self.study_view.set_marks(Vec::new());
+            return;
+        }
+        let line: Vec<char> = self.learning.borrow().jp_line.chars().collect();
+        let marks = self.with_wordbook(|book| {
+            tokens
+                .iter()
+                .map(|t| {
+                    if !t.word {
+                        return None;
+                    }
+                    let mut status = book.status(&t.text);
+                    if status.is_none() {
+                        if let Some(d) = &dict {
+                            let rest: String = line.iter().skip(t.start).collect();
+                            if let Some(m) = d.lookup(&rest).filter(|m| m.length >= t.len) {
+                                status = m.entries.first().and_then(|e| book.status(e.headword(&m.base)));
+                            }
+                        }
+                    }
+                    status
+                })
+                .collect()
+        });
+        self.study_view.set_marks(marks);
+    }
+
+    /// The word card's New / Learning / Known control changed.
+    pub fn study_word_status(&self) {
+        let info = {
+            let l = self.learning.borrow();
+            l.popover.as_ref().map(|p| {
+                (
+                    p.selected_status(),
+                    p.word.clone(),
+                    p.reading.clone(),
+                    p.gloss.clone(),
+                    p.line.clone(),
+                    p.translation(),
+                )
+            })
+        };
+        let Some((status, word, reading, gloss, sentence, translation)) = info else { return };
+        match status {
+            None => self.with_wordbook(|b| b.remove(&word)),
+            Some(status) => {
+                let property = if self.learning.borrow().source == JapaneseSource::Secondary {
+                    "secondary-sub-start"
+                } else {
+                    "sub-start"
+                };
+                let time = self.mpv.get_f64(property).or_else(|| self.mpv.get_f64("time-pos")).unwrap_or(0.0);
+                let now = wordbook::now();
+                let entry = Word {
+                    word,
+                    reading,
+                    gloss,
+                    status,
+                    level: 0,
+                    due: now,
+                    sentence,
+                    translation: translation.unwrap_or_default(),
+                    source: self.state.borrow().title.clone(),
+                    time,
+                    added: now,
+                };
+                self.with_wordbook(|b| b.set(entry));
+            }
+        }
+        self.save_wordbook();
+        self.refresh_marks();
     }
 
     /// The Dictionary / Translation switch on the word card.
