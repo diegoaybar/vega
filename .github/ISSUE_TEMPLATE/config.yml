@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: ani-cli can't find a stream
+    url: https://diegoaybar.github.io/vega/ani-cli/#faq
+    about: Errors like "curl exit 6" or "No sources found" come from ani-cli or your network, not Vega. The FAQ explains the fix.

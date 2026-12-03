@@ -1,342 +1,268 @@
 <!doctype html>
-<html lang="en" data-type="software" data-radius="soft" data-ground="sand" data-buttons="arrow" data-motion>
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Vega: a video player for the Mac, built on mpv</title>
-<meta name="description" content="Free, open-source macOS video player with an Apple TV style interface. Hardware decoding, idle while paused, and ready for ani-cli and kari.">
+<title>Vega: a free video player for the Mac, built on mpv</title>
+<meta name="description" content="Vega is a free, open-source macOS video player built on mpv, with Apple TV-style controls, hardware decoding, HDR, translated subtitles, a Japanese study line and one-command setup for ani-cli and kari.">
+<meta name="keywords" content="mac video player, mpv for mac, ani-cli mac, ani-cli player, iina alternative, anime player macos, japanese subtitles furigana, aniskip">
+<meta name="author" content="Diego Aybar">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<link rel="canonical" href="https://diegoaybar.github.io/vega/">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Vega: a video player for the Mac, built on mpv">
-<meta property="og:description" content="Free, open-source macOS video player with an Apple TV style interface and hardware decoding.">
+<meta property="og:site_name" content="Vega">
+<meta property="og:locale" content="en_US">
+<meta property="og:url" content="https://diegoaybar.github.io/vega/">
+<meta property="og:title" content="Vega: a free video player for the Mac, built on mpv">
+<meta property="og:description" content="Apple TV-style controls, hardware decoding and no work while paused. Ready for ani-cli and kari. Free and open source.">
 <meta property="og:image" content="https://diegoaybar.github.io/vega/share.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The Vega app icon, a glowing star over a cosmic horizon, next to the words: Vega, the video player for the Mac, built on mpv">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="favicon.png" type="image/png">
-<link rel="apple-touch-icon" href="icon-512.png">
-<meta name="theme-color" content="#070a12">
-<meta name="site-kind" content="software">
-<meta name="page-type" content="software">
+<meta name="twitter:title" content="Vega: a free video player for the Mac, built on mpv">
+<meta name="twitter:description" content="Apple TV-style controls, hardware decoding and no work while paused. Ready for ani-cli and kari.">
+<meta name="twitter:image" content="https://diegoaybar.github.io/vega/share.jpg">
+<meta name="twitter:image:alt" content="The Vega app icon next to the words: Vega, the video player for the Mac">
+<link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32">
+<link rel="icon" href="favicon.png" type="image/png" sizes="64x64">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="site.webmanifest">
+<meta name="theme-color" content="#5b7cff">
+<meta name="color-scheme" content="dark">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Vega",
+  "description": "Free, open-source video player for macOS built on mpv, with Apple TV-style controls, hardware decoding, translated subtitles, a Japanese study line and ani-cli support.",
+  "url": "https://diegoaybar.github.io/vega/",
+  "downloadUrl": "https://github.com/diegoaybar/vega/releases/latest",
+  "image": "https://diegoaybar.github.io/vega/icon-512.png",
+  "screenshot": "https://diegoaybar.github.io/vega/share.jpg",
+  "applicationCategory": "MultimediaApplication",
+  "operatingSystem": "macOS 14 or later (Apple silicon)",
+  "softwareVersion": "0.2.0",
+  "license": "https://www.gnu.org/licenses/gpl-3.0.html",
+  "isAccessibleForFree": true,
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+  "author": { "@type": "Person", "name": "Diego Aybar", "url": "https://github.com/diegoaybar" },
+  "codeRepository": "https://github.com/diegoaybar/vega"
+}
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Gabarito:wght@400..700&family=Figtree:wght@400..600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/system.css">
-<link rel="stylesheet" href="assets/ui/cards.css">
-<link rel="stylesheet" href="assets/motion/motion.css">
-<link rel="stylesheet" href="assets/backgrounds/backgrounds.css">
-<link rel="stylesheet" href="assets/layout/layout.css">
-<link rel="stylesheet" href="assets/icons/icon.css">
-<style>
-:root {
-  --p-bg: #070a12; --p-surface: #10162a; --p-ink: #ffffff; --p-muted: #9aa6bf;
-  --p-accent: #cfe3ff; --p-accent-ink: #070a12; --p-action: #cfe3ff; --p-action-ink: #070a12;
-  --p-inv-bg: #ffffff; --p-inv-surface: #ececec; --p-inv-ink: #0f0f0f; --p-inv-muted: #5f5f5f;
-  --p-inv-accent: #0f0f0f; --p-inv-accent-ink: #ffffff; --p-inv-action: #0f0f0f; --p-inv-action-ink: #ffffff;
-  --font-display: "Gabarito", system-ui, sans-serif;
-  --font-text: "Figtree", system-ui, sans-serif;
-  --font-mono: "DM Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
-  --display-weight: 400;
-  --display-tracking: -0.03em;
-  --display-tracking-xl: -0.04em;
-  --ly-scale: 0.98;
-}
-</style>
-<link rel="stylesheet" href="assets/ui/base.css">
-<link rel="stylesheet" href="assets/ui/terminal-run/fragment.css">
-<link rel="stylesheet" href="assets/ui/code/fragment.css">
-<script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700)</script>
-<script src="assets/backgrounds/backgrounds.js"></script>
-<script>document.documentElement.classList.add('mo-js');setTimeout(()=>document.documentElement.classList.add('mo-safe'),2500)</script>
-<link rel="modulepreload" href="assets/moments/moments.js">
-<link rel="modulepreload" href="assets/moments/lib.js">
-<link rel="modulepreload" href="assets/moments/letters-assemble/moment.js">
-<link rel="stylesheet" href="player.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@600;700;800&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+JP:wght@500;600&display=swap">
+<link rel="stylesheet" href="https://cdn-uicons.flaticon.com/3.0.0/uicons-regular-rounded/css/uicons-regular-rounded.css">
+<link rel="stylesheet" href="https://cdn-uicons.flaticon.com/3.0.0/uicons-brands/css/uicons-brands.css">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="main.js"></script>
 </head>
 <body>
-<!-- type: software
-     deal: hero centred, nav cards, close word, footer columns, rhythm space, buttons arrow, mark ring,
-     brand: the client chose the name Vega and a star theme, so the palette is Vega's blue-white on a night sky
-     (replacing the dealt soot-pale-lime); type gabarito as dealt
-     moments: letters-assemble in #source
-     sky: sky.js paints an ASCII starfield with Lyra into the hero's own ground (two layers, one twinkles in CSS);
-     the hero frame holds the ASCII Magic "comet" piece (MIT) behind the player -->
+<a class="skip" href="#main">Skip to content</a>
 
 <header class="nav">
   <div class="wrap nav__bar">
-    <a class="skip-link" href="#top">Skip to content</a>
-    <a class="nav__logo" href="#top"><img class="logo-icon" src="favicon.png" alt="" width="26" height="26">Vega</a>
-    <nav class="nav__links" aria-label="Main">
-      <div class="nav__item">
-        <a class="nav__link" href="#subtitles">Player <svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
-        <div class="nav__menu">
-          <div class="wrap grid">
-            <a class="menu-card span-4" href="#subtitles">
-              <div class="panel menu-art menu-art--subs"><span>The quiet hours are the best ones.</span></div>
-              <span class="t-card">Subtitles</span>
-              <span class="t-small muted">Size, delay and style in one menu</span>
-            </a>
-            <a class="menu-card span-4" href="#energy">
-              <div class="panel menu-art menu-art--chips"><i>H.264</i><i>HEVC</i><i>VP9</i><i>AV1</i></div>
-              <span class="t-card">Energy</span>
-              <span class="t-small muted">Hardware decoding, idle when paused</span>
-            </a>
-            <a class="menu-card span-4" href="#plugins">
-              <div class="panel menu-art menu-art--skip"><b>Skip Intro</b></div>
-              <span class="t-card">Plugins</span>
-              <span class="t-small muted">mpv scripts with a native button</span>
-            </a>
-          </div>
-        </div>
-      </div>
-      <div class="nav__item"><a class="nav__link" href="#terminal">Terminal</a></div>
-      <div class="nav__item"><a class="nav__link" href="#source">Source</a></div>
-      <div class="nav__item"><a class="nav__link" href="#install">Install</a></div>
+    <a class="brand" href="#top" aria-label="Vega home"><img src="favicon.png" alt="" width="28" height="28">Vega</a>
+    <nav class="nav__links" aria-label="Sections">
+      <a href="#features">Features</a>
+      <a href="#anime">Anime</a>
+      <a href="#learn">Learn Japanese</a>
+      <a href="#engine">Under the hood</a>
+      <a href="ani-cli/">ani-cli</a>
+      <a href="#faq">FAQ</a>
     </nav>
     <div class="nav__actions">
-      <a class="btn btn--primary" href="https://github.com/diegoaybar/vega/releases/latest">Download for Mac<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
+      <a class="chip" href="https://github.com/diegoaybar/vega" aria-label="Vega on GitHub"><i class="fi fi-brands-github" aria-hidden="true"></i>Star<span class="chip__count" data-stars hidden></span></a>
+      <a class="btn btn--primary btn--sm" href="#download">Download</a>
     </div>
-    <button class="nav__toggle" type="button" aria-expanded="false" aria-label="Menu">
-      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h14M2 13h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-    </button>
   </div>
 </header>
 
-<main id="top">
-  <section class="hero hero--centred" data-sky data-enter aria-labelledby="hero-h">
-    <div class="wrap"><div class="hero-text">
-      <div class="hero__c">
-        <a class="pill" href="#install"><span>Version 0.1</span><span class="muted">for Mac</span></a>
-        <h1 id="hero-h" aria-label="Vega, a video player for the Mac"><span class="ly-mark" aria-hidden="true"></span> Vega, a video player for the Mac</h1>
-        <p class="hero__lead">It plays files and streams through mpv, decodes on the Mac’s video hardware and does no work while a video is paused. Free and open source.</p>
-        <div class="btn-row"><a class="btn btn--primary" href="https://github.com/diegoaybar/vega/releases/latest">Download for Mac<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a><a class="btn btn--secondary" href="https://github.com/diegoaybar/vega">See the source</a></div>
+<main id="main">
+  <section class="hero" id="top" aria-labelledby="hero-h">
+    <div class="wrap">
+      <a class="pill" href="https://github.com/diegoaybar/vega/releases/latest"><span class="pill__dot" aria-hidden="true"></span><span class="pill__ver" data-version>v0.2.0</span><span>public beta is out</span><span class="pill__more">Release notes →</span></a>
+      <h1 id="hero-h"><span class="grad">mpv, with the Apple&nbsp;TV touch.</span></h1>
+      <p class="hero__lead">Vega is a free video player for the Mac, written in Rust on top of libmpv. Glass controls that disappear, hardware decoding that’s easy on the battery, and one-line setup for ani-cli.</p>
+      <div class="hero__cta">
+        <a class="btn btn--primary" href="#download"><i class="fi fi-brands-apple" aria-hidden="true"></i>Download for macOS</a>
+        <a class="btn btn--ghost" href="https://github.com/diegoaybar/vega"><i class="fi fi-brands-github" aria-hidden="true"></i>View source</a>
       </div>
-      <div class="hero__window hero__window--sky" role="img" aria-label="The Vega player showing a night sky with its glass controls, over an ASCII comet crossing the stars">
-        <div class="ascii-ground" aria-hidden="true"><ascii-art piece="comet"></ascii-art></div>
-        <div class="ly-piece player ui" aria-hidden="true">
-          <div class="player__bar"><span class="player__dots"><i></i><i></i><i></i></span></div>
-          <div class="player__video">
-            <div class="player__scene player__scene--stars"></div>
-            <div class="player__chrome" data-ly-steps="900" data-ly-hold="2400">
-              <div class="glass pill-tl"><span class="ico ico-pip"></span><span class="ico ico-air"></span></div>
-              <div class="glass pill-tr"><span class="vol"><i></i></span><span class="ico ico-spk"></span></div>
-              <div class="transport" data-step>
-                <span class="glass round sm"><span class="ico ico-back"></span></span>
-                <span class="glass round lg"><span class="ico ico-pause"></span></span>
-                <span class="glass round sm"><span class="ico ico-fwd"></span></span>
-              </div>
-              <p class="player__sub" data-step>Look up. That bright one is Vega.</p>
-              <div class="player__foot">
-                <div class="player__meta"><b>Summer Triangle</b><span class="glass pill-br"><span class="ico ico-cc"></span><span class="ico ico-wave"></span><span class="ico ico-gauge"></span></span></div>
-                <div class="glass scrub"><span class="t">04:12</span><span class="bar"><i></i></span><span class="t">-18:47</span></div>
-              </div>
-            </div>
+      <p class="hero__fine">Free and open source · GPL-3.0 · macOS 14+ on Apple silicon</p>
+      <div class="shot-frame">
+        <img src="screens/skip-intro.webp" width="2000" height="1475" fetchpriority="high" alt="Vega playing Serial Experiments Lain episode 1 from ani-cli, with glass controls and a Skip Intro button">
+      </div>
+    </div>
+  </section>
+
+  <section class="section--tight" aria-label="At a glance">
+    <div class="wrap">
+      <div class="stats reveal">
+        <div class="stat"><b>0 frames</b><span>drawn while paused or hidden</span></div>
+        <div class="stat"><b>No copies</b><span>frames go from IOSurface straight to the window server</span></div>
+        <div class="stat"><b>1 command</b><span>to make ani-cli and kari use Vega</span></div>
+        <div class="stat"><b>7 languages</b><span>English, Español, Português, Français, Deutsch, 日本語, 简体中文</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="features" aria-labelledby="features-h">
+    <div class="wrap">
+      <div class="head reveal">
+        <span class="eyebrow">Features</span>
+        <h2 id="features-h">Everything you watch, one quiet window.</h2>
+        <p>Files, streams and anime from the terminal, in a player that gets out of the way and stays fast.</p>
+      </div>
+      <div class="grid">
+        <article class="card reveal"><span class="tile"><i class="fi fi-rr-sparkles" aria-hidden="true"></i></span><h3>Liquid Glass controls</h3><p>They show when the pointer is over the window and vanish the moment it leaves. Frosted blur before macOS 26.</p></article>
+        <article class="card reveal"><span class="tile"><i class="fi fi-rr-battery-full" aria-hidden="true"></i></span><h3>Light on energy</h3><p>Hardware decoding, no display link, no drawing while paused or covered, and source-resolution rendering in the Efficient preset.</p></article>
+        <article class="card reveal"><span class="tile"><i class="fi fi-rr-subtitles" aria-hidden="true"></i></span><h3>Subtitles that just load</h3><p>External subtitle and audio URLs switch on by themselves. One menu for size and delay, and a full style editor in Settings.</p></article>
+        <article class="card reveal"><span class="tile"><i class="fi fi-rr-translate" aria-hidden="true"></i></span><h3>Translated subtitles</h3><p>Apple’s on-device Translation shows each line in your language, alone or under the original. Nothing leaves the Mac.</p></article>
+        <article class="card reveal"><span class="tile"><i class="fi fi-rr-forward-fast" aria-hidden="true"></i></span><h3>Skip Intro</h3><p>The anime plugin finds the show on AniList and adds opening and ending chapters from AniSkip, so a Skip Intro button appears.</p></article>
+        <article class="card reveal"><span class="tile"><i class="fi fi-rr-graduation-cap" aria-hidden="true"></i></span><h3>Learn Japanese</h3><p>Furigana and romaji above the subtitles. Click a word for its meaning and conjugation; the video waits while you read.</p></article>
+        <article class="card reveal"><span class="tile"><i class="fi fi-rr-eye" aria-hidden="true"></i></span><h3>HDR when it’s there</h3><p>PQ and HLG video in EDR on displays that support it, tone-mapped everywhere else.</p></article>
+        <article class="card reveal"><span class="tile"><i class="fi fi-rr-rotate-right" aria-hidden="true"></i></span><h3>Updates itself</h3><p>Checks GitHub once a day, verifies the download, installs on quit, and tells you which version you’re on.</p></article>
+        <article class="card reveal"><span class="tile"><i class="fi fi-rr-puzzle" aria-hidden="true"></i></span><h3>mpv inside, plugins on top</h3><p>Every mpv option, <code>mpv.conf</code>, <code>input.conf</code>, Lua and JS scripts, plus a small protocol for native buttons and menus.</p></article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="anime" aria-labelledby="anime-h">
+    <div class="wrap">
+      <div class="row reveal">
+        <div class="row__text">
+          <span class="eyebrow">Anime</span>
+          <h2 id="anime-h">Knows what you’re watching.</h2>
+          <p>Play an episode from ani-cli and Vega recognises the show, the episode and its score, then fills in the chapters.</p>
+          <ul class="ticks">
+            <li><b>Show, episode and AniList score</b> in the title pill, with no setup.</li>
+            <li><b>Skip Intro and Skip Credits</b> from AniSkip, even without ani-cli’s <code>--skip</code>.</li>
+            <li><b>Japanese subtitles from Jimaku</b> when the study line is on.</li>
+          </ul>
+        </div>
+        <div class="row__media"><img src="screens/anilist-info.webp" width="2000" height="1199" loading="lazy" decoding="async" alt="Vega playing Chobits episode 2, with Chobits, episode 2 of 26 and a 71% AniList score in the title pill"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="learn" aria-labelledby="learn-h">
+    <div class="wrap">
+      <div class="row row--flip reveal">
+        <div class="row__text">
+          <span class="eyebrow">Learn Japanese</span>
+          <h2 id="learn-h">Read along, even when you can’t read it yet.</h2>
+          <p>Turn on the study line and the Japanese sits above your usual subtitles, with readings over every kanji.</p>
+          <ul class="ticks">
+            <li><b>Furigana, kana or romaji,</b> whichever helps you read.</li>
+            <li><b>Click a word</b> for its JMdict meanings, the dictionary form of a conjugated verb and a translation of the line.</li>
+            <li><b>The episode waits</b> while the card is open, then carries on.</li>
+          </ul>
+        </div>
+        <div class="row__media">
+          <div class="study" role="img" aria-label="A study line with furigana above an English subtitle, and a word card for 見える open">
+            <div class="study__card" aria-hidden="true"><b>見える</b><small>みえる · mieru · verb</small><p>to be seen; to be visible; to appear</p></div>
+            <div class="study__jp" lang="ja" aria-hidden="true"><ruby>星<rt>ほし</rt></ruby>が<span class="w on"><ruby>見<rt>み</rt></ruby>える</span>よ。</div>
+            <div class="study__en" aria-hidden="true">I can see the stars.</div>
           </div>
         </div>
       </div>
-    </div></div>
+    </div>
   </section>
 
-  <section class="section" id="subtitles" aria-labelledby="subtitles-h">
+  <section class="section" id="engine" aria-labelledby="engine-h">
     <div class="wrap">
-      <h2 id="subtitles-h" class="measure">Subtitle menu with size and delay. <span class="muted">External files load and switch on by themselves.</span></h2>
-      <div class="frame app-frame fill">
-        <div class="player player--wide ui" role="img" aria-label="The subtitle menu open over a playing video">
-          <div class="player__bar" aria-hidden="true"><span class="player__dots"><i></i><i></i><i></i></span></div>
-          <div class="player__video" aria-hidden="true">
-            <div class="player__scene player__scene--night"></div>
-            <div class="player__chrome is-static">
-              <p class="player__sub">Wait. Did you hear that?</p>
-              <div class="submenu">
-                <span class="submenu__row">Off</span>
-                <span class="submenu__row is-on">EN — English (external)</span>
-                <span class="submenu__row">ES — Español</span>
-                <span class="submenu__rule"></span>
-                <span class="submenu__head">Text size</span>
-                <span class="submenu__row">Smaller</span>
-                <span class="submenu__row">Larger</span>
-                <span class="submenu__rule"></span>
-                <span class="submenu__head">Delay: +0.2 s</span>
-                <span class="submenu__row">Add subtitle file…</span>
-              </div>
-              <div class="player__foot">
-                <div class="player__meta"><b>Night drive</b><span class="glass pill-br"><span class="ico ico-cc is-on"></span><span class="ico ico-wave"></span><span class="ico ico-gauge"></span></span></div>
-                <div class="glass scrub"><span class="t">31:05</span><span class="bar bar--late"><i></i></span><span class="t">-12:40</span></div>
-              </div>
-            </div>
-          </div>
+      <div class="head reveal">
+        <span class="eyebrow">Under the hood</span>
+        <h2 id="engine-h">Native all the way down.</h2>
+        <p>An AppKit window around libmpv, with frames handed from the decoder to the screen without a copy. No web view anywhere in the player.</p>
+      </div>
+      <div class="hood reveal">
+        <div class="hood__col">
+          <div class="node"><div><b>libmpv + FFmpeg</b><small>every format mpv plays</small></div><i></i></div>
+          <div class="node"><div><b>VideoToolbox</b><small>H.264 · HEVC · VP9 · AV1</small></div><i></i></div>
+          <div class="node"><div><b>IOSurface → Core Animation</b><small>rendered once, shown without copies</small></div><i></i></div>
+        </div>
+        <div class="hood__core"><img src="icon-512.png" alt="" width="76" height="76"><b>Vega</b><small>Rust · AppKit</small></div>
+        <div class="hood__col">
+          <div class="node"><i></i><div><b>AniList + AniSkip</b><small>show info and chapters</small></div></div>
+          <div class="node"><i></i><div><b>Jimaku + JMdict</b><small>Japanese subtitles and dictionary</small></div></div>
+          <div class="node"><i></i><div><b>Apple Translation</b><small>on-device, macOS 26</small></div></div>
         </div>
       </div>
     </div>
   </section>
 
-  <section class="section" id="energy" style="--hm: 2" aria-labelledby="energy-h">
+  <section class="section--tight" aria-labelledby="anicli-h">
     <div class="wrap">
-      <h2 id="energy-h" class="measure">Hardware decoding on Apple silicon. <span class="muted">Nothing is drawn while a video is paused.</span></h2>
-      <div class="grid cards-3">
-        <article class="card span-4">
-          <h3 class="t-card">Decodes with VideoToolbox</h3>
-          <p>Frames go from the decoder to the screen without a copy through the processor.</p>
-          <div class="panel energy-art"><div class="codecs"><i>H.264</i><i>HEVC</i><i>VP9</i><i>AV1</i></div></div>
-        </article>
-        <article class="card span-4">
-          <h3 class="t-card">Draws when a frame is due</h3>
-          <p>No refresh timer runs in the background, so a paused video does no drawing work.</p>
-          <div class="panel energy-art"><div class="lanes"><span>mpv</span><i></i><span>IOSurface</span><i></i><span>Display</span></div></div>
-        </article>
-        <article class="card span-4">
-          <h3 class="t-card">Rests when the window is hidden</h3>
-          <p>A covered or minimised window keeps the sound and skips the drawing.</p>
-          <div class="panel energy-art"><div class="hidden-chip"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M10.6 5.1A9.9 9.9 0 0 1 12 5c5 0 9 4.5 10 7a12 12 0 0 1-2.6 3.8M6.6 6.6C4.4 8 2.8 10.1 2 12c1 2.5 5 7 10 7 1.7 0 3.2-.5 4.6-1.2M9.9 9.9a3 3 0 0 0 4.2 4.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span>Not visible</span><span class="hidden-chip__state">drawing paused</span></div></div>
-        </article>
-      </div>
-    </div>
-  </section>
-
-  <section class="section" id="terminal" style="--hm: 2" aria-labelledby="terminal-h">
-    <div class="wrap">
-      <h2 id="terminal-h" class="measure">Vega works with ani-cli, kari and mpv scripts.</h2>
-      <div class="grid duo fill">
-        <article class="card card--open span-6">
-          <h3 class="t-card">Plays ani-cli and kari episodes</h3>
-          <p>One command adds the shims. Both tools then send the title, the referrer and the subtitles to Vega.</p>
-          <div class="panel panel--flush duo__panel">
-            <div class="ui ui-panel ui-term" data-ui="terminal-run">
-          <div class="ui-term__head">
-            <span class="ui-dots" aria-hidden="true"><i></i><i></i><i></i></span>
-            <span class="ui-term__title">Terminal</span>
-            <span class="ui-meta">zsh</span>
-            <span class="ui-spacer"></span>
-          </div>
-          <div class="ui-term__screen" data-term-screen>
-            <div class="ui-term__track" data-term-track>
-              <div class="ui-term__ln ui-term__cmd"><span class="ui-term__cwd">~</span><span class="ui-term__sig">$</span><span class="ui-term__typed" data-term-cmd>vega install-shims</span></div>
-              <div class="ui-term__ln ui-term__log" data-term-out data-term-step><svg class="ui-term__tick" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg><span class="ui-term__path">shims/mpv</span></div>
-              <div class="ui-term__ln ui-term__log" data-term-out data-term-step><svg class="ui-term__tick" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg><span class="ui-term__path">shims/iina-cli</span></div>
-              <div class="ui-term__ln ui-term__gap" data-term-out aria-hidden="true"></div>
-              <div class="ui-term__ln ui-term__sum" data-term-out><span class="ui-term__key">ani-cli</span><span class="ui-term__val">uses shims/mpv</span></div>
-              <div class="ui-term__ln ui-term__sum" data-term-out><span class="ui-term__key">kari</span><span class="ui-term__val">uses shims/mpv</span></div>
-              <div class="ui-term__ln ui-term__done" data-term-out data-term-done><span class="ui-term__ok"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 8.3 2.4 2.4 4.6-5"/></svg></span><b>Ready</b><span class="ui-term__dim">episodes open in Vega</span></div>
-              <div class="ui-term__ln ui-term__cmd" data-term-next><span class="ui-term__cwd">~</span><span class="ui-term__sig">$</span><span class="ui-term__typed"></span><i class="ui-term__caret" aria-hidden="true"></i></div>
-            </div>
-          </div>
-          </div>
-          </div>
-        </article>
-        <article class="card card--open span-6" id="plugins">
-          <h3 class="t-card">Runs mpv scripts as plugins</h3>
-          <p>A plugin is a Lua or JavaScript file. One message shows a toast, a menu item or a Skip Intro button.</p>
-          <div class="panel panel--flush duo__panel">
-            <div class="ui ui-panel ui-code" data-ui="code">
-            <div class="ui-code__tabs">
-              <span class="ui-code__tab is-on"><i class="ui-code__lang">LUA</i>main.lua</span>
-              <span class="ui-code__tab"><i class="ui-code__lang">TOML</i>plugin.toml</span>
-              <span class="ui-spacer"></span>
-              <span class="ui-chip ui-chip--plain ui-code__chip" data-code-chip>1 button</span>
-            </div>
-            <pre class="ui-code__pre"><code><span class="ui-code__ln" data-n="1"><span class="k">local</span> name = mp.<span class="f">get_script_name</span>()</span>
-<span class="ui-code__ln" data-n="2"><span class="k">local function</span> <span class="f">check</span>(_, i)</span>
-<span class="ui-code__ln" data-n="3">  <span class="k">local</span> t = mp.<span class="f">get_property</span>(</span>
-<span class="ui-code__ln" data-n="4">    <span class="s">"chapter-list/"</span> .. i</span>
-<span class="ui-code__ln" data-n="5">    .. <span class="s">"/title"</span>)</span>
-<span class="ui-code__ln is-mark" data-n="6" data-note="Shows a glass button in the player.">  <span class="k">if</span> t == <span class="s">"Opening"</span> <span class="k">then</span></span>
-<span class="ui-code__ln" data-n="7">    mp.<span class="f">commandv</span>(</span>
-<span class="ui-code__ln" data-n="8">      <span class="s">"script-message"</span>,</span>
-<span class="ui-code__ln" data-n="9">      <span class="s">"vega"</span>, <span class="s">"action-show"</span>,</span>
-<span class="ui-code__ln" data-n="10">      <span class="s">"Skip Intro"</span>,</span>
-<span class="ui-code__ln" data-n="11">      <span class="s">"add chapter 1"</span>)</span>
-<span class="ui-code__ln" data-n="12">  <span class="k">end</span></span>
-<span class="ui-code__ln" data-n="13"><span class="k">end</span></span>
-<span class="ui-code__ln" data-n="14">mp.<span class="f">observe_property</span>(</span>
-<span class="ui-code__ln" data-n="15">  <span class="s">"chapter"</span>, <span class="s">"number"</span>, check)</span></code></pre>
-            <div class="ui-code__hint" data-code-hint><span class="ui-dot"></span><span data-code-text>Skip Intro appears on opening chapters.</span></div>
-          </div>
-          </div>
-        </article>
-      </div>
-    </div>
-  </section>
-
-  <section class="section" id="star" aria-labelledby="star-h">
-    <div class="wrap grid split">
-      <div class="span-5">
-        <h2 id="star-h">Vega is named after a star. <span class="muted">The one astronomers measured every other star against.</span></h2>
-        <p class="lead-sm">The star Vega sits 25 light-years away in Lyra. In 1850 it became the first star after the Sun to be photographed, and in the Tanabata story it is the weaver who crosses the Milky Way once a year.</p>
-      </div>
-      <div class="span-7 lyra ui" role="img" aria-label="The constellation Lyra drawn in text characters, with Vega at the top">
-<pre aria-hidden="true">
-              <b>✦</b>  <i>VEGA</i>
-             / \
-            /   \
-       ε <b>*</b>-----<b>*</b> ζ
-               / \
-              /   \
-         δ <b>*</b>       <b>*</b> β
-              \   /
-               \ /
-                <b>*</b> γ
-
-         <i>LYRA  ·  α Lyr  ·  25 ly</i>
-</pre>
-      </div>
-    </div>
-  </section>
-
-  <section class="section statement" id="source" data-moment="letters-assemble" data-moment-opts='{"spread": 1}' aria-labelledby="source-h">
-    <div class="wrap">
-      <h2 id="source-h" class="mo-la__type">Source code under GPL 3.0</h2>
-      <p class="mo-la__sub">Read the code, file an issue or send a pull request on GitHub.</p>
-    </div>
-  </section>
-
-  <section class="section" id="install" aria-labelledby="install-h">
-    <div class="wrap">
-      <h2 id="install-h" class="measure">Installation on macOS 14 and later.</h2>
-      <div class="grid install">
-        <ol class="steps span-5">
-          <li><span class="steps__n">1</span><div><h3 class="t-card">Download the disk image</h3><p>Later updates install from inside the app.</p></div></li>
-          <li><span class="steps__n">2</span><div><h3 class="t-card">Drag Vega to Applications</h3><p>Drop the app on the Applications folder.</p></div></li>
-          <li><span class="steps__n">3</span><div><h3 class="t-card">First launch of Vega</h3><p>Control-click the app and choose Open, since Apple has not notarised it yet.</p></div></li>
-        </ol>
-        <div class="span-7 dmg" role="img" aria-label="The Vega disk image window with the app and the Applications folder">
-          <div class="dmg__bar"><span class="player__dots"><i></i><i></i><i></i></span><span>Vega</span></div>
-          <div class="dmg__body">
-            <figure class="dmg__item"><img src="icon-512.png" alt="" width="112" height="112"><span>Vega</span></figure>
-            <svg class="dmg__arrow" viewBox="0 0 80 24" aria-hidden="true"><path d="M2 12h70M62 4l10 8-10 8" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            <figure class="dmg__item"><span class="dmg__folder"></span><span>Applications</span></figure>
-          </div>
+      <div class="callout reveal">
+        <div>
+          <span class="eyebrow">For ani-cli users</span>
+          <h2 id="anicli-h">ani-cli opens IINA by default. Vega does more.</h2>
+          <p>On macOS, ani-cli’s <code>--skip</code> only works with mpv, and IINA gets none of the anime extras. Vega speaks mpv natively.</p>
+          <a class="btn btn--ghost" href="ani-cli/">Why ani-cli users switch <i class="fi fi-rr-arrow-right" aria-hidden="true"></i></a>
         </div>
+        <div class="term">
+          <div class="term__bar"><span class="term__dots" aria-hidden="true"><i></i><i></i><i></i></span>zsh<button class="copy" type="button" data-copy><i class="fi fi-rr-copy" aria-hidden="true"></i><span>Copy</span></button></div>
+<pre><span class="p">$ </span>/Applications/Vega.app/Contents/MacOS/vega install-shims
+<span class="p">$ </span>echo 'export ANI_CLI_PLAYER="$HOME/.local/share/vega/shims/mpv"' &gt;&gt; ~/.zshrc
+<span class="c"># new terminal, then:</span>
+<span class="p">$ </span>ani-cli --skip lain</pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="download" aria-labelledby="download-h">
+    <div class="wrap">
+      <div class="get reveal">
+        <img class="get__icon" src="icon-512.png" alt="" width="96" height="96">
+        <h2 id="download-h">Get Vega</h2>
+        <p class="get__meta"><span data-version>v0.2.0</span> · <span data-release-date>public beta</span> · Free and open source</p>
+        <a class="platform" href="https://github.com/diegoaybar/vega/releases/latest" data-dmg>
+          <i class="fi fi-brands-apple" aria-hidden="true"></i>
+          <b>Download for macOS</b>
+          <small>Apple silicon · macOS 14 or later<span data-dmg-size-wrap> · <span data-dmg-size>disk image</span></span></small>
+        </a>
+        <p class="get__note">Drag Vega to Applications. It isn’t notarised yet, so the first time: open it, then go to System Settings › Privacy &amp; Security and click <b>Open Anyway</b>. After that, Vega updates itself.</p>
+        <div class="term">
+          <div class="term__bar"><span class="term__dots" aria-hidden="true"><i></i><i></i><i></i></span>or skip the Open Anyway step<button class="copy" type="button" data-copy><i class="fi fi-rr-copy" aria-hidden="true"></i><span>Copy</span></button></div>
+<pre><span class="p">$ </span>xattr -dr com.apple.quarantine /Applications/Vega.app</pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="faq" aria-labelledby="faq-h">
+    <div class="wrap">
+      <div class="head reveal">
+        <span class="eyebrow">FAQ</span>
+        <h2 id="faq-h">Questions, answered.</h2>
+      </div>
+      <div class="faq reveal">
+        <details open><summary>Is Vega free?<i class="fi fi-rr-angle-small-down" aria-hidden="true"></i></summary><div><p>Yes. Vega is free and open source under the GPL-3.0 license, with no accounts, ads or paid tiers.</p></div></details>
+        <details><summary>Which Macs does it run on?<i class="fi fi-rr-angle-small-down" aria-hidden="true"></i></summary><div><p>Macs with Apple silicon on macOS 14 Sonoma or later. Translated subtitles need macOS 26, and Liquid Glass controls appear on macOS 26 (earlier versions get frosted blur).</p></div></details>
+        <details><summary>Why does macOS say it can’t check Vega for malware?<i class="fi fi-rr-angle-small-down" aria-hidden="true"></i></summary><div><p>The beta isn’t notarised by Apple yet. Open it once, then go to System Settings › Privacy &amp; Security and click <b>Open Anyway</b>. You only do this once; updates install without it.</p></div></details>
+        <details><summary>Can I use my mpv config and scripts?<i class="fi fi-rr-angle-small-down" aria-hidden="true"></i></summary><div><p>Yes. Vega reads <code>~/.config/vega/mpv.conf</code>, <code>input.conf</code> and any Lua or JavaScript scripts, and exposes mpv’s JSON IPC socket. See the <a href="https://github.com/diegoaybar/vega/blob/main/docs/PLUGINS.md">plugin guide</a>.</p></div></details>
+        <details><summary>How do Japanese subtitles work?<i class="fi fi-rr-angle-small-down" aria-hidden="true"></i></summary><div><p>Load any Japanese subtitle file, or let the anime plugin download one from Jimaku. Jimaku needs a free key: Settings › Extensions › Anime › <b>Get a Free Key…</b>, then paste it. Vega checks the key on the spot.</p></div></details>
+        <details><summary>How do I know I’m on the latest version?<i class="fi fi-rr-angle-small-down" aria-hidden="true"></i></summary><div><p>Settings › General shows the installed version, the newest release and when that was last checked. <b>Vega › Check for Updates…</b> checks right away.</p></div></details>
       </div>
     </div>
   </section>
 </main>
 
-<footer class="footer closing" id="contact" aria-labelledby="close-h">
+<footer class="footer">
   <div class="wrap">
-    <div class="closing__cta close--word">
-      <div class="section-head--split">
-        <div><h2 id="close-h">Download Vega for your Mac</h2><p class="t-lead">Free, open source, and it keeps itself up to date.</p></div>
-        <a class="btn btn--primary" href="https://github.com/diegoaybar/vega/releases/latest">Download for Mac<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
-      </div>
-      <p class="close__word" aria-hidden="true">Vega</p>
-    </div>
-    <div class="closing__links">
-      <div class="grid">
-        <div class="span-8 stack-4">
-          <a class="nav__logo" href="#top"><img class="logo-icon" src="favicon.png" alt="" width="26" height="26">Vega</a>
-        </div>
-        <div class="span-2 footer__col"><h3>Player</h3><ul><li><a href="#subtitles">Subtitles</a></li><li><a href="#energy">Energy</a></li><li><a href="#plugins">Plugins</a></li></ul></div>
-        <div class="span-2 footer__col"><h3>Source</h3><ul><li><a href="https://github.com/diegoaybar/vega">GitHub</a></li><li><a href="https://github.com/diegoaybar/vega/blob/main/docs/PLUGINS.md">Plugin guide</a></li><li><a href="https://github.com/diegoaybar/vega/blob/main/LICENSE">License</a></li></ul></div>
-      </div>
-      <div class="footer__legal">
-        <span>&copy; 2026 Vega contributors, GPL 3.0</span>
-        <div class="socials"></div>
+    <div class="footer__grid">
+      <div><a class="brand" href="#top"><img src="favicon.png" alt="" width="28" height="28">Vega</a><p>A video player for the Mac, built on mpv.</p></div>
+      <div class="footer__cols">
+        <div><h4>Player</h4><ul><li><a href="#features">Features</a></li><li><a href="ani-cli/">For ani-cli</a></li><li><a href="#download">Download</a></li></ul></div>
+        <div><h4>Project</h4><ul><li><a href="https://github.com/diegoaybar/vega"><i class="fi fi-brands-github" aria-hidden="true"></i> GitHub</a></li><li><a href="https://github.com/diegoaybar/vega/blob/main/docs/PLUGINS.md">Plugin guide</a></li><li><a href="https://github.com/diegoaybar/vega/issues/new/choose">Report a bug</a></li></ul></div>
       </div>
     </div>
+    <div class="footer__legal"><span>© <span data-year>2026</span> Vega contributors · GPL-3.0</span><span>Vega links libmpv. Anime data from AniList, AniSkip and Jimaku.</span></div>
   </div>
 </footer>
-
-<script type="module" src="assets/system.js"></script>
-<script type="module" src="assets/motion/motion.js"></script>
-<script type="module" src="assets/layout/layout.js"></script>
-<script type="module" src="https://www.ascii-magic.com/ascii/ascii.js"></script>
-<script type="module" src="sky.js"></script>
 </body>
 </html>

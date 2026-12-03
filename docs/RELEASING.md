@@ -25,11 +25,22 @@ The workflow refuses to run if the tag and `Cargo.toml` disagree.
 | `Vega-0.2.0-arm64.zip` | the in-app updater |
 | `latest.txt` | the in-app updater's manifest (version, url, sha256) |
 
+Before publishing, the workflow unpacks the zip and checks that it holds an
+arm64 `Vega.app` with the icon, the right version, a valid signature, no links
+to Homebrew libraries, and that `latest.txt` carries the zip's SHA-256.
+
 The app fetches
-`https://github.com/<owner>/<repo>/releases/latest/download/latest.txt` at
-most once a day (from `repository` in `Cargo.toml`). It then downloads the zip,
-checks the SHA-256, unpacks it with `ditto`, verifies the code signature, and
-replaces `Vega.app` after the app quits.
+`https://github.com/<owner>/<repo>/releases/latest/download/latest.txt` once a
+day (after a failed check, again an hour later), or immediately from
+**Check for Updates…**. It only accepts archives from this repository's
+releases, downloads the zip, checks the SHA-256, the bundle version and the
+code signature, and replaces `Vega.app` after the app quits: the new copy is
+written next to the old one and swapped in with renames, so a failed copy
+leaves the installed app alone. The next launch compares the running version
+with the one it installed and says whether the update took.
+
+Releases must not be marked as pre-releases: `releases/latest` skips them, so
+installed copies would never see the update.
 
 ## Signing and notarization (optional)
 

@@ -1,5 +1,6 @@
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
+use objc2::runtime::Sel;
 use objc2::{msg_send, sel, ClassType, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
     NSBackingStoreType, NSButton, NSColor, NSColorSpace, NSColorWell, NSPopUpButton, NSSlider, NSTabView,
@@ -7,20 +8,81 @@ use objc2_app_kit::{
 };
 use objc2_foundation::NSString;
 
-use crate::config::Quality;
+use crate::config::{OptionKind, Plugin, Quality};
 use crate::i18n::{tr, LANGUAGES, T};
 use crate::settings::{normalize_color, Settings, StudyScript, TranslateMode, SUB_FONTS, TRANSLATE_LANGUAGES};
 use crate::ui::widgets::{rect, system_font, PassView, WEIGHT_REGULAR};
 
 const WIDTH: f64 = 560.0;
-const HEIGHT: f64 = 470.0;
+const HEIGHT: f64 = 560.0;
 const LABEL_W: f64 = 200.0;
 const CONTROL_X: f64 = 228.0;
 const ROW_H: f64 = 34.0;
 const QUALITIES: [Quality; 3] = [Quality::Efficient, Quality::Balanced, Quality::High];
 
+#[derive(Debug, Clone, PartialEq)]
+pub enum SettingsTab {
+    General,
+    Subtitles,
+    Learning,
+    /// The Extensions tab, showing the extension with this id (or the first).
+    Extensions(String),
+}
+
+impl SettingsTab {
+    /// `name` is the tab; `extension` picks an extension on the Extensions tab.
+    pub fn parse(name: &str, extension: &str) -> SettingsTab {
+        match name.trim().to_ascii_lowercase().as_str() {
+            "subtitles" | "subs" | "translation" => SettingsTab::Subtitles,
+            "learning" | "study" | "japanese" => SettingsTab::Learning,
+            "extensions" | "extension" | "plugins" | "plugin" => SettingsTab::Extensions(extension.trim().to_owned()),
+            _ => SettingsTab::General,
+        }
+    }
+}
+
+/// One option control on the Extensions tab.
+enum OptionControl {
+    Text(Retained<NSTextField>),
+    Bool(Retained<NSButton>),
+    Choice(Retained<NSPopUpButton>, Vec<String>),
+}
+
+struct OptionField {
+    key: String,
+    control: OptionControl,
+}
+
+struct ExtensionPage {
+    id: String,
+    /// The script name mpv knows the plugin by, which names its script-opts file.
+    script: String,
+    dir: std::path::PathBuf,
+    view: Retained<PassView>,
+    enabled: Retained<NSButton>,
+    was_enabled: bool,
+    restart_note: Retained<NSTextField>,
+    fields: Vec<OptionField>,
+}
+
+/// What the Extensions tab currently shows for one extension.
+pub struct ExtensionValues {
+    pub script: String,
+    pub dir: std::path::PathBuf,
+    pub enabled: bool,
+    pub options: Vec<(String, String)>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Tone {
+    Good,
+    Bad,
+    Neutral,
+}
+
 pub struct SettingsWindow {
     window: Retained<NSWindow>,
+    tabs: Retained<NSTabView>,
     language: Retained<NSPopUpButton>,
     quality: Retained<NSPopUpButton>,
     hdr: Retained<NSButton>,
@@ -41,8 +103,13 @@ pub struct SettingsWindow {
     study: Retained<NSButton>,
     study_script: Retained<NSPopUpButton>,
     study_pause: Retained<NSButton>,
-    jimaku_key: Retained<NSTextField>,
     restart_note: Retained<NSTextField>,
+    update_status: Retained<NSTextField>,
+    jimaku_status: Option<Retained<NSTextField>>,
+    extension_popup: Option<Retained<NSPopUpButton>>,
+    extensions: Vec<ExtensionPage>,
+    /// Pages opened by the option link buttons, indexed by the button's tag.
+    links: Vec<String>,
     initial_language: String,
 }
 
@@ -50,12 +117,37 @@ struct Form<'a> {
     mtm: MainThreadMarker,
     view: Retained<PassView>,
     target: &'a AnyObject,
+    action: Sel,
     y: f64,
 }
 
 impl<'a> Form<'a> {
     fn new(mtm: MainThreadMarker, target: &'a AnyObject) -> Self {
-        Form { mtm, view: PassView::new(mtm), target, y: 20.0 }
+        Form { mtm, view: PassView::new(mtm), target, action: sel!(settingsChanged:), y: 20.0 }
+    }
+
+    fn with_action(mtm: MainThreadMarker, target: &'a AnyObject, action: Sel) -> Self {
+        Form { mtm, view: PassView::new(mtm), target, action, y: 0.0 }
+    }
+
+    fn button(&mut self, title: &str, action: Sel, width: f64) -> Retained<NSButton> {
+        let button: Retained<NSButton> = unsafe {
+            msg_send![NSButton::class(), buttonWithTitle: &*NSString::from_str(title), target: self.target, action: action]
+        };
+        self.place(&button, width, 28.0);
+        button
+    }
+
+    /// A secondary-text paragraph of up to `lines` lines under the controls.
+    fn paragraph(&mut self, text: &str, lines: usize) -> Retained<NSTextField> {
+        let field = NSTextField::wrappingLabelWithString(&NSString::from_str(text), self.mtm);
+        field.setFont(Some(&system_font(11.0, WEIGHT_REGULAR)));
+        field.setTextColor(Some(&NSColor::secondaryLabelColor()));
+        let height = 15.0 * lines as f64;
+        field.setFrame(rect(CONTROL_X, self.y - 4.0, 300.0, height));
+        self.view.addSubview(&field);
+        self.y += height + 6.0;
+        field
     }
 
     fn label(&self, text: &str) {
@@ -79,17 +171,17 @@ impl<'a> Form<'a> {
             popup.addItemWithTitle(&NSString::from_str(item));
         }
         popup.selectItemAtIndex(selected as isize);
-        connect(&popup, self.target);
+        connect(&popup, self.target, self.action);
         self.place(&popup, 260.0, 26.0);
         popup
     }
 
     fn checkbox(&mut self, title: &str, on: bool) -> Retained<NSButton> {
         let button: Retained<NSButton> = unsafe {
-            msg_send![NSButton::class(), checkboxWithTitle: &*NSString::from_str(title), target: self.target, action: sel!(settingsChanged:)]
+            msg_send![NSButton::class(), checkboxWithTitle: &*NSString::from_str(title), target: self.target, action: self.action]
         };
         button.setState(on.into());
-        self.place(&button, 300.0, 22.0);
+        self.place(&button, 310.0, 22.0);
         button
     }
 
@@ -108,7 +200,7 @@ impl<'a> Form<'a> {
         let field = NSTextField::initWithFrame(NSTextField::alloc(self.mtm), rect(0.0, 0.0, 10.0, 10.0));
         field.setStringValue(&NSString::from_str(value));
         field.setPlaceholderString(Some(&NSString::from_str(placeholder)));
-        connect(&field, self.target);
+        connect(&field, self.target, self.action);
         self.place(&field, 260.0, 24.0);
         field
     }
@@ -122,7 +214,7 @@ impl<'a> Form<'a> {
             Retained::into_super(secure)
         };
         field.setStringValue(&NSString::from_str(value));
-        connect(&field, self.target);
+        connect(&field, self.target, self.action);
         self.place(&field, 260.0, 24.0);
         field
     }
@@ -138,10 +230,10 @@ impl<'a> Form<'a> {
     }
 }
 
-fn connect(control: &objc2_app_kit::NSControl, target: &AnyObject) {
+fn connect(control: &objc2_app_kit::NSControl, target: &AnyObject, action: Sel) {
     unsafe {
         control.setTarget(Some(target));
-        control.setAction(Some(sel!(settingsChanged:)));
+        control.setAction(Some(action));
     }
 }
 
@@ -170,7 +262,14 @@ fn hex_from_color(color: &NSColor) -> Option<String> {
 }
 
 impl SettingsWindow {
-    pub fn new(mtm: MainThreadMarker, target: &AnyObject, s: &Settings) -> Self {
+    /// `values` reads an extension option's saved value (None: not set).
+    pub fn new(
+        mtm: MainThreadMarker,
+        target: &AnyObject,
+        s: &Settings,
+        plugins: &[Plugin],
+        values: impl Fn(&Plugin, &str) -> Option<String>,
+    ) -> Self {
         let style = NSWindowStyleMask::Titled | NSWindowStyleMask::Closable;
         let window = unsafe {
             NSWindow::initWithContentRect_styleMask_backing_defer(
@@ -203,6 +302,11 @@ impl SettingsWindow {
             msg_send![NSButton::class(), buttonWithTitle: &*NSString::from_str(tr(T::CheckNow)), target: target, action: sel!(checkForUpdates:)]
         };
         general.place(&check, 160.0, 28.0);
+        let update_status = general.note("");
+        update_status.setSelectable(true);
+        // Room for three lines: the version, the check result and a long error.
+        update_status.setFrame(rect(CONTROL_X, general.y - 32.0, 300.0, 46.0));
+        general.y += 16.0;
 
         let mut subs = Form::new(mtm, target);
         let sub_languages = subs.text(tr(T::SubtitleLanguages), &s.sub_languages, "en,es");
@@ -213,7 +317,7 @@ impl SettingsWindow {
         subs.label(tr(T::Color));
         let sub_color = NSColorWell::initWithFrame(NSColorWell::alloc(mtm), rect(0.0, 0.0, 10.0, 10.0));
         sub_color.setColor(&color_from_hex(&s.sub_color));
-        connect(&sub_color, target);
+        connect(&sub_color, target, sel!(settingsChanged:));
         subs.place(&sub_color, 52.0, 24.0);
         let sub_outline = subs.slider(tr(T::Outline), s.sub_outline, 0.0, 4.0);
         let sub_position = subs.slider(tr(T::Position), s.sub_position as f64, 60.0, 100.0);
@@ -221,35 +325,43 @@ impl SettingsWindow {
         let sub_background = subs.checkbox(tr(T::BackgroundBox), s.sub_background);
         let sub_override = subs.checkbox(tr(T::OverrideAss), s.sub_override_ass);
 
-        let mut learn = Form::new(mtm, target);
+        subs.y += 8.0;
         let translate_items = [tr(T::TranslateOff), tr(T::TranslateReplace), tr(T::TranslateBoth)];
         let translate_index = TranslateMode::ALL.iter().position(|m| *m == s.translate).unwrap_or(0);
-        let translate = learn.popup(tr(T::TranslateSubtitles), &translate_items, translate_index);
+        let translate = subs.popup(tr(T::TranslateSubtitles), &translate_items, translate_index);
         let mut target_items: Vec<&str> = vec![tr(T::Automatic)];
         target_items.extend(TRANSLATE_LANGUAGES.iter().map(|(_, name)| *name));
         let target_index =
             TRANSLATE_LANGUAGES.iter().position(|(c, _)| *c == s.translate_to).map(|i| i + 1).unwrap_or(0);
-        let translate_to = learn.popup(tr(T::TranslateTo), &target_items, target_index);
-        learn.note(tr(T::TranslationHint));
-        learn.y += 8.0;
+        let translate_to = subs.popup(tr(T::TranslateTo), &target_items, target_index);
+        subs.note(tr(T::TranslationHint));
+
+        let mut learn = Form::new(mtm, target);
         let study = learn.checkbox(tr(T::StudyLine), s.study);
         let script_items = [tr(T::ScriptFurigana), tr(T::ScriptFuriganaRomaji), tr(T::ScriptKana), tr(T::ScriptRomaji)];
         let script_index = StudyScript::ALL.iter().position(|m| *m == s.study_script).unwrap_or(0);
         let study_script = learn.popup(tr(T::StudyScript), &script_items, script_index);
         let study_pause = learn.checkbox(tr(T::PauseOnLookup), s.study_pause);
         learn.y += 8.0;
-        let jimaku_key = learn.secret(tr(T::JimakuKey), &s.jimaku_key);
-        learn.note(tr(T::JimakuHint));
+        learn.paragraph(tr(T::JimakuInExtensions), 3);
+        learn.button(tr(T::OpenAnimeExtension), sel!(openAnimeExtension:), 200.0);
+
+        let mut links = Vec::new();
+        let mut jimaku_status = None;
+        let (ext_view, extension_popup, extensions) =
+            extensions_tab(mtm, target, plugins, &values, &mut links, &mut jimaku_status);
 
         let tabs = NSTabView::initWithFrame(NSTabView::alloc(mtm), rect(0.0, 0.0, WIDTH, HEIGHT));
         tab(&tabs, tr(T::General), &general.view);
         tab(&tabs, tr(T::Subtitles), &subs.view);
         tab(&tabs, tr(T::Learning), &learn.view);
+        tab(&tabs, tr(T::Extensions), &ext_view);
         window.setContentView(Some(&tabs));
         window.center();
 
         SettingsWindow {
             window,
+            tabs,
             language,
             quality,
             hdr,
@@ -270,8 +382,12 @@ impl SettingsWindow {
             study,
             study_script,
             study_pause,
-            jimaku_key,
             restart_note,
+            update_status,
+            jimaku_status,
+            extension_popup,
+            extensions,
+            links,
             initial_language: s.language.clone(),
         }
     }
@@ -281,6 +397,92 @@ impl SettingsWindow {
         let translate = TranslateMode::ALL.iter().position(|m| *m == s.translate).unwrap_or(0);
         self.translate.selectItemAtIndex(translate as isize);
         self.study.setState(s.study.into());
+    }
+
+    pub fn set_update_status(&self, text: &str) {
+        self.update_status.setStringValue(&NSString::from_str(text));
+    }
+
+    /// Shows the result of checking the Jimaku key; `ok` colours it green, `bad` red.
+    pub fn set_jimaku_status(&self, text: &str, tone: Tone) {
+        let Some(status) = &self.jimaku_status else { return };
+        status.setStringValue(&NSString::from_str(text));
+        let color = match tone {
+            Tone::Good => NSColor::systemGreenColor(),
+            Tone::Bad => NSColor::systemRedColor(),
+            Tone::Neutral => NSColor::secondaryLabelColor(),
+        };
+        status.setTextColor(Some(&color));
+    }
+
+    pub fn select_tab(&self, tab: &SettingsTab) {
+        let index = match tab {
+            SettingsTab::General => 0,
+            SettingsTab::Subtitles => 1,
+            SettingsTab::Learning => 2,
+            SettingsTab::Extensions(id) => {
+                if let Some(i) = self.extensions.iter().position(|e| e.id == *id || e.script == *id) {
+                    self.show_extension(i);
+                }
+                3
+            }
+        };
+        self.tabs.selectTabViewItemAtIndex(index);
+    }
+
+    /// Shows the page of the extension picked in the popup.
+    pub fn extension_selected(&self) {
+        if let Some(popup) = &self.extension_popup {
+            self.show_extension(popup.indexOfSelectedItem().max(0) as usize);
+        }
+    }
+
+    fn show_extension(&self, index: usize) {
+        if let Some(popup) = &self.extension_popup {
+            popup.selectItemAtIndex(index as isize);
+        }
+        for (i, page) in self.extensions.iter().enumerate() {
+            page.view.setHidden(i != index);
+        }
+    }
+
+    pub fn link(&self, tag: isize) -> Option<&str> {
+        usize::try_from(tag).ok().and_then(|i| self.links.get(i)).map(String::as_str)
+    }
+
+    /// Every extension's enabled state and option values as shown. Also
+    /// reveals the restart note on pages whose enabled state changed.
+    pub fn read_extensions(&self) -> Vec<ExtensionValues> {
+        self.extensions
+            .iter()
+            .map(|page| {
+                let enabled = page.enabled.state() != 0;
+                page.restart_note.setHidden(enabled == page.was_enabled);
+                for f in &page.fields {
+                    let on = enabled;
+                    match &f.control {
+                        OptionControl::Text(c) => c.setEnabled(on),
+                        OptionControl::Bool(c) => c.setEnabled(on),
+                        OptionControl::Choice(c, _) => c.setEnabled(on),
+                    }
+                }
+                let options = page
+                    .fields
+                    .iter()
+                    .map(|f| {
+                        let value = match &f.control {
+                            OptionControl::Text(c) => c.stringValue().to_string().trim().to_owned(),
+                            OptionControl::Bool(c) => if c.state() != 0 { "yes" } else { "no" }.to_owned(),
+                            OptionControl::Choice(c, choices) => {
+                                choices.get(c.indexOfSelectedItem().max(0) as usize).cloned().unwrap_or_default()
+                            }
+                        };
+                        (f.key.clone(), value)
+                    })
+                    .collect();
+                ExtensionValues { script: page.script.clone(), dir: page.dir.clone(), enabled, options }
+            })
+            .collect()
     }
 
     pub fn show(&self) {
@@ -335,7 +537,119 @@ impl SettingsWindow {
                 .copied()
                 .unwrap_or(StudyScript::Furigana),
             study_pause: on(&self.study_pause),
-            jimaku_key: self.jimaku_key.stringValue().to_string().chars().filter(|c| c.is_ascii_graphic()).collect(),
+            legacy_jimaku_key: String::new(),
         }
     }
+}
+
+/// Builds the Extensions tab: a popup choosing the extension, and below it
+/// one page per extension with its description, an Enabled checkbox and the
+/// options its plugin.toml declares.
+fn extensions_tab(
+    mtm: MainThreadMarker,
+    target: &AnyObject,
+    plugins: &[Plugin],
+    values: &impl Fn(&Plugin, &str) -> Option<String>,
+    links: &mut Vec<String>,
+    jimaku_status: &mut Option<Retained<NSTextField>>,
+) -> (Retained<PassView>, Option<Retained<NSPopUpButton>>, Vec<ExtensionPage>) {
+    let mut head = Form::with_action(mtm, target, sel!(extensionSelected:));
+    head.y = 20.0;
+    if plugins.is_empty() {
+        head.paragraph(tr(T::NoPlugins), 1);
+        head.button(tr(T::OpenPluginsFolder), sel!(openPluginsFolder:), 200.0);
+        return (head.view, None, Vec::new());
+    }
+    let names: Vec<&str> = plugins.iter().map(|p| p.manifest.name.as_str()).collect();
+    let popup = head.popup(tr(T::Extension), &names, 0);
+    let top = head.y + 6.0;
+    let page_height = HEIGHT - top - 110.0;
+
+    let mut pages = Vec::new();
+    for (i, plugin) in plugins.iter().enumerate() {
+        let m = &plugin.manifest;
+        let mut form = Form::with_action(mtm, target, sel!(extensionChanged:));
+        let enabled = form.checkbox(tr(T::EnabledLabel), plugin.enabled);
+        let restart_note = form.note(tr(T::RestartToApply));
+        restart_note.setHidden(true);
+        form.y -= 18.0;
+        if !m.description.is_empty() {
+            let lines = (m.description.chars().count() / 48 + 1).min(4);
+            form.paragraph(&m.description, lines);
+        }
+        let byline = match (m.version.is_empty(), m.author.is_empty()) {
+            (false, false) => format!("{} {} · {}", tr(T::VersionLabel), m.version, m.author),
+            (false, true) => format!("{} {}", tr(T::VersionLabel), m.version),
+            (true, false) => m.author.clone(),
+            (true, true) => String::new(),
+        };
+        if !byline.is_empty() {
+            form.paragraph(&byline, 1);
+        }
+        form.y += 8.0;
+
+        let mut fields = Vec::new();
+        for o in &m.options {
+            let value = values(plugin, &o.key).unwrap_or_else(|| o.default.clone());
+            let control = match &o.kind {
+                OptionKind::Bool => {
+                    let on = crate::config::bool_value(&value).unwrap_or(false);
+                    OptionControl::Bool(form.checkbox(&o.label, on))
+                }
+                OptionKind::Choice(choices) => {
+                    let items: Vec<&str> = choices.iter().map(String::as_str).collect();
+                    let index = choices.iter().position(|c| *c == value).unwrap_or(0);
+                    OptionControl::Choice(form.popup(&o.label, &items, index), choices.clone())
+                }
+                OptionKind::Secret => OptionControl::Text(form.secret(&o.label, &value)),
+                OptionKind::Text => OptionControl::Text(form.text(&o.label, &value, &o.default)),
+            };
+            if o.validate == "jimaku" {
+                let status = form.note("");
+                // The verdict can wrap to two lines.
+                status.setFrame(rect(CONTROL_X, form.y - 32.0, 300.0, 32.0));
+                form.y += 10.0;
+                *jimaku_status = Some(status);
+            }
+            if !o.help.is_empty() {
+                let lines = (o.help.chars().count() / 52 + 1).min(3);
+                form.paragraph(&o.help, lines);
+            }
+            if !o.link.is_empty() {
+                let title = if o.link_label.is_empty() { tr(T::LearnMore) } else { o.link_label.as_str() };
+                let button = form.button(title, sel!(openExtensionLink:), 180.0);
+                button.setTag(links.len() as isize);
+                links.push(o.link.clone());
+            }
+            fields.push(OptionField { key: o.key.clone(), control });
+        }
+        if m.options.is_empty() {
+            form.paragraph(tr(T::NoExtensionOptions), 1);
+        }
+        if !plugin.enabled {
+            for f in &fields {
+                match &f.control {
+                    OptionControl::Text(c) => c.setEnabled(false),
+                    OptionControl::Bool(c) => c.setEnabled(false),
+                    OptionControl::Choice(c, _) => c.setEnabled(false),
+                }
+            }
+        }
+        form.view.setFrame(rect(0.0, top, WIDTH, page_height));
+        form.view.setHidden(i != 0);
+        head.view.addSubview(&form.view);
+        pages.push(ExtensionPage {
+            id: m.id.clone(),
+            script: crate::config::script_name(plugin),
+            dir: plugin.dir.clone(),
+            view: form.view,
+            enabled,
+            was_enabled: plugin.enabled,
+            restart_note,
+            fields,
+        });
+    }
+    head.y = top + page_height + 8.0;
+    head.button(tr(T::OpenPluginsFolder), sel!(openPluginsFolder:), 200.0);
+    (head.view, Some(popup), pages)
 }

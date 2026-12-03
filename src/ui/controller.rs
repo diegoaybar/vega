@@ -30,7 +30,7 @@ use crate::ui::keys;
 use crate::ui::menu;
 use crate::ui::nowplaying::{NowPlaying, Remote};
 use crate::ui::plugins::{self, PluginRequest};
-use crate::ui::settings_window::SettingsWindow;
+use crate::ui::settings_window::{SettingsTab, SettingsWindow};
 use crate::ui::widgets::{
     self, add_text_shadow, glass_panel, icon_button, label, mono_digit_font, rect, set_button_symbol, system_font,
     text_button, DragPhase, Panel, PassView, SliderKind, SliderView, WEIGHT_BOLD, WEIGHT_MEDIUM, WEIGHT_SEMIBOLD,
@@ -215,6 +215,7 @@ enum ActionKind {
     OpenUrl(String),
     DownloadUpdate,
     RestartToUpdate,
+    OpenSettings(SettingsTab),
 }
 
 #[derive(Default)]
@@ -257,6 +258,8 @@ pub struct Controller {
     quality: Quality,
     settings_window: RefCell<Option<SettingsWindow>>,
     update: RefCell<UpdateState>,
+    /// The last Jimaku key checked and what Jimaku said about it.
+    jimaku_key_status: RefCell<(String, crate::jimaku::KeyStatus)>,
 }
 
 fn low_power_mode() -> bool {
@@ -292,9 +295,6 @@ fn configure_mpv(
     }
     for (k, v) in settings.subtitle_options().into_iter().chain(settings.language_options()) {
         let _ = mpv.set_option(k, &v);
-    }
-    if !settings.jimaku_key.is_empty() {
-        let _ = mpv.set_option("script-opts", &format!("anime-jimaku_key={}", settings.jimaku_key));
     }
     let _ = mpv.set_option("config-dir", &paths.config_dir.to_string_lossy());
     let _ = mpv.set_option("config", "yes");
@@ -474,7 +474,9 @@ fn build_ui(mtm: MainThreadMarker, root: &RootView, bridge: &Bridge) -> Ui {
     let action_button = text_button(mtm, "", target, sel!(runAction:));
     action.content.addSubview(&action_button);
     action.outer.setHidden(true);
-    root.addSubview(&action.outer);
+    // Inside the controls container, so Skip Intro and similar buttons only
+    // appear (and fade) together with the rest of the interface.
+    container.addSubview(&action.outer);
 
     Ui {
         container,
@@ -518,7 +520,8 @@ impl Controller {
         if let Err(e) = paths.ensure_defaults() {
             eprintln!("vega: could not create {}: {e}", paths.config_dir.display());
         }
-        let settings = Settings::load(&paths.config_dir);
+        let mut settings = Settings::load(&paths.config_dir);
+        migrate_jimaku_key(&paths, &mut settings);
         let quality = opts.quality.unwrap_or(if low_power_mode() { Quality::Efficient } else { settings.quality });
 
         let (window, root, video_view, layer) = build_window(mtm, &bridge);
@@ -572,6 +575,7 @@ impl Controller {
             quality,
             settings_window: RefCell::new(None),
             update: RefCell::new(UpdateState::default()),
+            jimaku_key_status: RefCell::new((String::new(), crate::jimaku::KeyStatus::Empty)),
         });
 
         controller.populate_plugins_menu();
@@ -1105,6 +1109,7 @@ impl Controller {
             &ui.back_panel,
             &ui.play_panel,
             &ui.forward_panel,
+            &ui.action,
         ]
         .iter()
         .any(|panel| panel.contains(p))
@@ -1616,6 +1621,7 @@ impl Controller {
                 });
                 self.layout();
             }
+            PluginRequest::Settings { tab, extension } => self.show_settings_tab(SettingsTab::parse(&tab, &extension)),
             PluginRequest::Controls { visible } => {
                 if visible {
                     self.pointer_activity();
@@ -1679,6 +1685,7 @@ impl Controller {
             Some(ActionKind::OpenUrl(url)) => self.open_url(&url),
             Some(ActionKind::DownloadUpdate) => self.download_update(),
             Some(ActionKind::RestartToUpdate) => self.restart_to_update(),
+            Some(ActionKind::OpenSettings(tab)) => self.show_settings_tab(tab),
             None => {}
         }
     }
@@ -1833,14 +1840,88 @@ impl Controller {
         }
     }
 
+    pub fn show_settings_tab(&self, tab: SettingsTab) {
+        self.show_settings();
+        if let Some(w) = self.settings_window.borrow().as_ref() {
+            w.select_tab(&tab);
+        }
+    }
+
     pub fn show_settings(&self) {
         if self.settings_window.borrow().is_none() {
-            let window = SettingsWindow::new(self.mtm, self.target(), &self.settings.borrow());
+            let plugins = discover_plugins(&self.paths.plugins_dir);
+            let config_dir = self.paths.config_dir.clone();
+            let window = SettingsWindow::new(self.mtm, self.target(), &self.settings.borrow(), &plugins, |p, key| {
+                crate::config::script_opt(&config_dir, &crate::config::script_name(p), key)
+            });
             *self.settings_window.borrow_mut() = Some(window);
         }
         if let Some(w) = self.settings_window.borrow().as_ref() {
+            w.set_update_status(&self.update_status_text());
             w.show();
         }
+        let key = self.jimaku_key();
+        if self.jimaku_key_status.borrow().0 != key {
+            self.check_jimaku_key(&key);
+        } else {
+            self.refresh_jimaku_status();
+        }
+    }
+
+    pub fn extension_selected(&self) {
+        if let Some(w) = self.settings_window.borrow().as_ref() {
+            w.extension_selected();
+        }
+    }
+
+    pub fn open_extension_link(&self, tag: isize) {
+        let url = self.settings_window.borrow().as_ref().and_then(|w| w.link(tag).map(str::to_owned));
+        if let Some(url) = url {
+            self.open_url(&url);
+        }
+    }
+
+    /// Saves what changed on the Extensions tab. Options go to the plugin's
+    /// script-opts file and to the running mpv, so most apply at once;
+    /// enabling or disabling a plugin applies on the next launch.
+    pub fn extension_changed(&self) {
+        let shown = match self.settings_window.borrow().as_ref() {
+            Some(w) => w.read_extensions(),
+            None => return,
+        };
+        for ext in shown {
+            let marker = ext.dir.join(crate::config::DISABLED_MARKER);
+            if ext.enabled == marker.exists() {
+                let result = if ext.enabled { std::fs::remove_file(&marker) } else { std::fs::write(&marker, b"") };
+                if let Err(e) = result {
+                    eprintln!("vega: {}: {e}", marker.display());
+                }
+            }
+            let saved = crate::config::read_script_opts(&self.paths.config_dir, &ext.script);
+            for (key, value) in ext.options {
+                let current = saved.iter().rev().find(|(k, _)| *k == key).map(|(_, v)| v.as_str());
+                if current == Some(value.as_str()) {
+                    continue;
+                }
+                // Untouched options stay out of the file, so a plugin update can change their default.
+                if current.is_none() && self.option_default(&ext.dir, &key).as_deref() == Some(value.as_str()) {
+                    continue;
+                }
+                if let Err(e) = crate::config::write_script_opt(&self.paths.config_dir, &ext.script, &key, &value) {
+                    eprintln!("vega: could not save {} options: {e}", ext.script);
+                    continue;
+                }
+                self.command(&["change-list", "script-opts", "append", &format!("{}-{key}={value}", ext.script)]);
+                if ext.script == learning::ANIME && key == "jimaku_key" {
+                    self.check_jimaku_key(&value);
+                }
+            }
+        }
+    }
+
+    fn option_default(&self, dir: &std::path::Path, key: &str) -> Option<String> {
+        let text = std::fs::read_to_string(dir.join(crate::config::MANIFEST_FILE)).ok()?;
+        crate::config::parse_manifest(&text, "").options.into_iter().find(|o| o.key == key).map(|o| o.default)
     }
 
     pub fn settings_changed(&self) {
@@ -1873,6 +1954,14 @@ impl Controller {
     }
 
     pub fn start_update_check(&self) {
+        if let Some(outcome) = updater::take_install_outcome(updater::CURRENT_VERSION) {
+            match outcome {
+                updater::InstallOutcome::Installed(v) => self.show_toast(&trf(T::UpdatedTo, &v), 4.0),
+                updater::InstallOutcome::NotInstalled { expected } => {
+                    self.show_toast(&trf(T::UpdateNotInstalled, &expected), 6.0)
+                }
+            }
+        }
         let auto = self.settings.borrow().auto_update;
         if auto && updater::current_bundle().is_some() && updater::due_for_check() {
             self.check_for_updates(false);
@@ -1885,10 +1974,17 @@ impl Controller {
             if u.busy {
                 return;
             }
+            if manual && u.staged.is_some() {
+                drop(u);
+                self.show_action_button(tr(T::RestartToUpdate), ActionKind::RestartToUpdate, 0.0);
+                self.refresh_update_status();
+                return;
+            }
             u.busy = true;
         }
+        self.refresh_update_status();
         std::thread::spawn(move || {
-            let result = updater::check(env!("CARGO_PKG_VERSION"));
+            let result = updater::check(updater::CURRENT_VERSION);
             main_async(move || crate::ui::with_controller(|c| c.update_checked(result, manual)));
         });
     }
@@ -1902,9 +1998,48 @@ impl Controller {
                 self.show_toast(&label, 5.0);
                 self.show_action_button(tr(T::UpdateNow), ActionKind::DownloadUpdate, 0.0);
             }
-            Ok(None) if manual => self.show_toast(tr(T::UpToDate), 2.5),
+            Ok(None) => {
+                self.update.borrow_mut().available = None;
+                if manual {
+                    self.show_toast(tr(T::UpToDate), 2.5);
+                }
+            }
             Err(e) if manual => self.show_toast(&trf(T::UpdateFailed, &e), 4.0),
-            _ => {}
+            Err(_) => {}
+        }
+        self.refresh_update_status();
+    }
+
+    /// One or two lines for Settings: the installed version and what the last check found.
+    fn update_status_text(&self) -> String {
+        let installed = trf(T::InstalledVersion, updater::CURRENT_VERSION);
+        let u = self.update.borrow();
+        let detail = if u.busy {
+            tr(T::Checking).to_owned()
+        } else if let Some(staged) = &u.staged {
+            let version = updater::bundle_version(staged).unwrap_or_default();
+            trf(T::UpdateReady, &version)
+        } else if let Some(release) = &u.available {
+            trf(T::UpdateAvailable, &release.version)
+        } else {
+            let status = updater::load_status();
+            if status.checked == 0 {
+                tr(T::NeverChecked).to_owned()
+            } else if let Some(e) = &status.error {
+                format!("{} · {}", trf(T::UpdateFailed, e), trf(T::LastChecked, &format_date(status.checked)))
+            } else if status.confirms_latest(updater::CURRENT_VERSION) {
+                format!("{} · {}", tr(T::IsLatest), trf(T::LastChecked, &format_date(status.checked)))
+            } else {
+                trf(T::LastChecked, &format_date(status.checked))
+            }
+        };
+        format!("{installed}\n{detail}")
+    }
+
+    fn refresh_update_status(&self) {
+        let text = self.update_status_text();
+        if let Some(w) = self.settings_window.borrow().as_ref() {
+            w.set_update_status(&text);
         }
     }
 
@@ -1935,6 +2070,7 @@ impl Controller {
             }
             Err(e) => self.show_toast(&trf(T::UpdateFailed, &e), 5.0),
         }
+        self.refresh_update_status();
     }
 
     fn restart_to_update(&self) {
@@ -1945,10 +2081,23 @@ impl Controller {
     fn install_staged_update(&self, relaunch: bool) {
         let Some(staged) = self.update.borrow_mut().staged.take() else { return };
         let Some(target) = updater::current_bundle() else { return };
-        if let Err(e) = updater::install_on_exit(&staged, &target, relaunch) {
+        let Some(version) = updater::bundle_version(&staged) else { return };
+        if let Err(e) = updater::install_on_exit(&staged, &target, &version, relaunch) {
             eprintln!("vega: update install failed: {e}");
         }
     }
+}
+
+/// A Unix time as a short, localized date and time.
+fn format_date(secs: u64) -> String {
+    use objc2_foundation::{NSDate, NSDateFormatter, NSDateFormatterStyle};
+    let date = NSDate::dateWithTimeIntervalSince1970(secs as f64);
+    NSDateFormatter::localizedStringFromDate_dateStyle_timeStyle(
+        &date,
+        NSDateFormatterStyle::MediumStyle,
+        NSDateFormatterStyle::ShortStyle,
+    )
+    .to_string()
 }
 
 fn drawable_size(width_px: f64, height_px: f64, video: Option<(i64, i64)>, source_resolution: bool) -> (i32, i32) {
@@ -2003,5 +2152,25 @@ mod tests {
         assert_eq!(format_time(147.0), "02:27");
         assert_eq!(format_time(8419.0), "02:20:19");
         assert_eq!(format_time(f64::NAN), "00:00");
+    }
+}
+
+/// Vega 0.2 betas kept the Jimaku key in settings.conf; it now lives with the
+/// Anime extension's own options. Moves it once, without overwriting a key
+/// already set there, and rewrites settings.conf without it.
+fn migrate_jimaku_key(paths: &Paths, settings: &mut Settings) {
+    let key = std::mem::take(&mut settings.legacy_jimaku_key);
+    if key.is_empty() {
+        return;
+    }
+    let anime = learning::ANIME;
+    if crate::config::script_opt(&paths.config_dir, anime, "jimaku_key").is_none_or(|v| v.trim().is_empty()) {
+        if let Err(e) = crate::config::write_script_opt(&paths.config_dir, anime, "jimaku_key", &key) {
+            eprintln!("vega: could not move the Jimaku key: {e}");
+            return;
+        }
+    }
+    if let Err(e) = settings.save(&paths.config_dir) {
+        eprintln!("vega: could not save settings: {e}");
     }
 }

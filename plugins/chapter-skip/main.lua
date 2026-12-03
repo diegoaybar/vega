@@ -6,7 +6,7 @@ local opts = {
     auto = false,
     seconds = 10,
 }
-options.read_options(opts, "chapter-skip")
+options.read_options(opts, "chapter-skip", function() end)
 
 local name = mp.get_script_name()
 

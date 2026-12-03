@@ -1,13 +1,41 @@
 #[derive(Debug, Clone, PartialEq)]
 pub enum PluginRequest {
-    Toast { text: String, seconds: f64 },
-    ActionShow { label: String, command: String, seconds: f64 },
+    Toast {
+        text: String,
+        seconds: f64,
+    },
+    ActionShow {
+        label: String,
+        command: String,
+        seconds: f64,
+    },
     ActionHide,
-    MenuAdd { id: String, title: String, command: String },
-    MenuRemove { id: String },
-    ButtonAdd { id: String, symbol: String, tooltip: String, command: String },
-    ButtonRemove { id: String },
-    Controls { visible: bool },
+    MenuAdd {
+        id: String,
+        title: String,
+        command: String,
+    },
+    MenuRemove {
+        id: String,
+    },
+    ButtonAdd {
+        id: String,
+        symbol: String,
+        tooltip: String,
+        command: String,
+    },
+    ButtonRemove {
+        id: String,
+    },
+    Controls {
+        visible: bool,
+    },
+    /// Opens Settings at a tab: `general`, `subtitles`, `learning` or
+    /// `extensions`, which takes an extension id to show.
+    Settings {
+        tab: String,
+        extension: String,
+    },
 }
 
 pub const NAMESPACE: &str = "vega";
@@ -28,6 +56,7 @@ pub fn parse(args: &[String]) -> Option<PluginRequest> {
         "button-add" => PluginRequest::ButtonAdd { id: arg(1), symbol: arg(2), tooltip: arg(3), command: arg(4) },
         "button-remove" => PluginRequest::ButtonRemove { id: arg(1) },
         "controls" => PluginRequest::Controls { visible: arg(1) != "hide" },
+        "settings" => PluginRequest::Settings { tab: arg(1), extension: arg(2) },
         _ => return None,
     };
     Some(req)

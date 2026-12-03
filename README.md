@@ -1,14 +1,39 @@
-<p align="center"><img src="site/icon-512.png" width="128" alt=""></p>
+<p align="center">
+  <img src="site/icon-512.png" width="160" alt="Vega app icon: a glowing star over a cosmic horizon">
+</p>
 
-# Vega
+<h1 align="center">Vega</h1>
 
-A video player for macOS with an Apple TV-style interface, written in Rust on
-top of libmpv. It's built for streaming from
-[ani-cli](https://github.com/pystardust/ani-cli) and
-[kari](https://github.com/Dhairya3391/kari) and works well as an everyday
-player.
+<p align="center">
+  <b>A free video player for the Mac, built on mpv.</b><br>
+  Apple TV-style controls, hardware decoding, and one-command setup for ani-cli.
+</p>
 
-**Website:** https://diegoaybar.github.io/vega
+<p align="center">
+  <a href="https://github.com/diegoaybar/vega/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/diegoaybar/vega?label=release&color=5b7cff"></a>
+  <a href="https://github.com/diegoaybar/vega/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/diegoaybar/vega/actions/workflows/ci.yml/badge.svg"></a>
+  <img alt="macOS 14+ on Apple silicon" src="https://img.shields.io/badge/macOS-14%2B%20·%20Apple%20silicon-111?logo=apple">
+  <a href="LICENSE"><img alt="License: GPL-3.0" src="https://img.shields.io/badge/license-GPL--3.0-blue"></a>
+  <a href="https://github.com/diegoaybar/vega/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/diegoaybar/vega/total?color=8a6bff"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/diegoaybar/vega/releases/latest"><b>Download</b></a> ·
+  <a href="https://diegoaybar.github.io/vega/">Website</a> ·
+  <a href="https://diegoaybar.github.io/vega/ani-cli/">For ani-cli users</a> ·
+  <a href="docs/PLUGINS.md">Plugins</a> ·
+  <a href="docs/ARCHITECTURE.md">Architecture</a>
+</p>
+
+<p align="center">
+  <img src="site/screens/skip-intro.webp" width="820" alt="Vega playing Serial Experiments Lain from ani-cli, with glass controls and a Skip Intro button">
+</p>
+
+> **Public beta.** Vega 0.2 is the first public test build. Please
+> [open an issue](https://github.com/diegoaybar/vega/issues/new) for anything
+> that breaks or feels wrong.
+
+## Features
 
 * **Feels like the TV app.** Liquid Glass controls (frosted blur before macOS
   26) that show when the pointer is over the window and disappear the moment it
@@ -28,15 +53,16 @@ player.
   JMdict meanings, conjugation and a translation of the line; playback pauses
   while the card is open.
 * **Anime plugin.** Recognises the series on AniList, adds Opening/Ending
-  chapters from AniSkip (so Skip Intro works), and can fetch Japanese subtitles
-  from Jimaku.
+  chapters from AniSkip (so Skip Intro works), and fetches Japanese subtitles
+  from [Jimaku](https://jimaku.cc) for the study line. Jimaku needs a free API
+  key: **Settings › Extensions › Anime › Get a Free Key…**, then paste it there.
 * **HDR.** PQ and HLG video is shown in EDR on displays that support it, and
   tone-mapped everywhere else.
 * **Settings window** (⌘,): language, quality preset, HDR, subtitle style,
   preferred languages, translation and study options, updates.
 * **7 languages:** English, Español, Português, Français, Deutsch, 日本語, 简体中文.
-* **Updates itself** from GitHub Releases (checked once a day, installed on
-  quit or restart).
+* **Updates itself** from GitHub Releases, and tells you which version you're
+  on and whether it's the newest.
 * **mpv inside:** every mpv option, `mpv.conf`, `input.conf`, Lua/JS scripts and
   the JSON IPC socket.
 * **Plugins:** mpv script folders plus a small message protocol for native UI.
@@ -44,14 +70,27 @@ player.
 
 ## Install
 
-Download `Vega-x.y.z.dmg` from
-[Releases](https://github.com/diegoaybar/vega/releases/latest) and drag
-Vega to Applications. Builds are not notarized yet, so the first time,
-Control-click the app and choose **Open**.
+1. Download `Vega-x.y.z.dmg` from
+   [Releases](https://github.com/diegoaybar/vega/releases/latest) and drag
+   Vega to Applications.
+2. Builds aren't notarized yet. Open Vega once, then go to **System Settings ›
+   Privacy & Security** and click **Open Anyway**. Or, in Terminal:
+
+   ```sh
+   xattr -dr com.apple.quarantine /Applications/Vega.app
+   ```
 
 Requires macOS 14 or later on Apple silicon.
 
 ## Use with ani-cli and kari
+
+<p align="center">
+  <img src="site/screens/anilist-info.webp" width="720" alt="Vega playing Chobits episode 2, with the show, episode and AniList score in the title pill">
+</p>
+
+On macOS, ani-cli opens IINA by default, and ani-cli's `--skip` only works with
+mpv. Point it at Vega's mpv shim and `--skip`, the episode title and subtitles
+all come through. [Why ani-cli users pick Vega →](https://diegoaybar.github.io/vega/ani-cli/)
 
 ```sh
 /Applications/Vega.app/Contents/MacOS/vega install-shims
@@ -63,6 +102,15 @@ Then add to `~/.zshrc`:
 export ANI_CLI_PLAYER="$HOME/.local/share/vega/shims/mpv"
 alias kari='PATH="$HOME/.local/share/vega/shims:$PATH" kari'
 ```
+
+### Troubleshooting
+
+**`Connection error: could not fetch … (curl exit 6)` from ani-cli.** curl
+couldn't resolve the stream host, so no player was ever started. This is
+almost always the network's DNS blocking the host (school and office Wi-Fi do
+this). Compare `dig +short <host>` with `dig +short <host> @1.1.1.1`. If only
+the second returns addresses, set your Mac's DNS to 1.1.1.1 or 8.8.8.8, or use
+another network. **`No sources found`** right after that is the same problem.
 
 ## Build from source
 
@@ -112,13 +160,21 @@ plugins/       Vega plugins
 
 Order of precedence: built-in defaults < Settings < `mpv.conf` < command line.
 
+## Updates
+
+Vega checks GitHub Releases once a day (or right away from **Vega › Check for
+Updates…**). It downloads the new build, checks its SHA-256, version and code
+signature, and swaps it in when you quit, keeping the old copy if anything
+fails. **Settings › General** shows the installed version, the newest
+published one and when that was last confirmed. After an update, the next
+launch confirms which version is running.
+
 ## Releasing
 
 See [docs/RELEASING.md](docs/RELEASING.md). In short: bump `version` in
-`Cargo.toml`, commit, `git tag v0.2.0 && git push --tags`. GitHub Actions builds,
+`Cargo.toml`, commit, `git tag vX.Y.Z && git push --tags`. GitHub Actions builds,
 bundles libmpv, signs (ad-hoc, or Developer ID if configured), creates the DMG,
-zip and update manifest, and publishes the release. Installed copies pick it up
-automatically.
+zip and update manifest, verifies them, and publishes the release.
 
 ## License
 
@@ -126,5 +182,4 @@ GPL-3.0-or-later. Vega links libmpv and takes ideas from IINA.
 The Japanese dictionary is [JMdict](https://www.edrdg.org/jmdict/j_jmdict.html)
 by the Electronic Dictionary Research and Development Group (CC BY-SA 4.0),
 downloaded on first use. Anime data comes from [AniList](https://anilist.co),
-[AniSkip](https://aniskip.com) and [Jimaku](https://jimaku.cc). The website
-uses MIT-licensed assets from [taste-skill](https://github.com/Leonxlnx/taste-skill).
+[AniSkip](https://aniskip.com) and [Jimaku](https://jimaku.cc).

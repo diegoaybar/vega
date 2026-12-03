@@ -1,0 +1,52 @@
+name: Bug report
+description: Something in Vega doesn't work or looks wrong
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for testing Vega. A few details make the problem much easier to fix.
+  - type: input
+    id: version
+    attributes:
+      label: Vega version
+      description: Settings › General shows it, or run `/Applications/Vega.app/Contents/MacOS/vega --version`.
+      placeholder: "0.2.0"
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version and Mac
+      placeholder: "macOS 26.1, MacBook Air M2"
+    validations:
+      required: true
+  - type: dropdown
+    id: source
+    attributes:
+      label: How was the video opened?
+      options:
+        - ani-cli
+        - kari
+        - A local file
+        - Open URL / another app
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. ani-cli --skip frieren
+        2. ...
+  - type: textarea
+    id: logs
+    attributes:
+      label: Terminal output
+      description: If you started Vega from a terminal, paste what it printed. Remove anything private.
+      render: text

@@ -2,6 +2,7 @@ mod cli;
 mod config;
 mod i18n;
 mod japanese;
+mod jimaku;
 #[cfg(target_os = "macos")]
 mod mpv;
 #[cfg(target_os = "macos")]
@@ -79,7 +80,21 @@ fn install_shims(dir: PathBuf) -> Result<(), String> {
         symlink(&exe, &link).map_err(|e| format!("{}: {e}", link.display()))?;
     }
     let d = dir.display();
-    println!("Created shims in {d}\n");
+    println!("Created shims in {d}");
+    println!("They open {} (Vega {})\n", exe.display(), env!("CARGO_PKG_VERSION"));
+    if !exe.starts_with("/Applications") {
+        println!("Note: this copy of Vega is not in /Applications. Run install-shims from the copy you want");
+        println!("ani-cli to open, usually /Applications/Vega.app/Contents/MacOS/vega install-shims\n");
+    }
+    let shim = dir.join("mpv");
+    match std::env::var_os("ANI_CLI_PLAYER").map(PathBuf::from) {
+        Some(current) if current == shim => println!("ANI_CLI_PLAYER already points here.\n"),
+        Some(current) => {
+            println!("Warning: ANI_CLI_PLAYER is set to {}", current.display());
+            println!("so ani-cli will not open this Vega. Replace that line in ~/.zshrc with the one below.\n");
+        }
+        None => {}
+    }
     println!("ani-cli (add to ~/.zshrc):\n    export ANI_CLI_PLAYER=\"{d}/mpv\"\n");
     println!("kari (add to ~/.zshrc):\n    alias kari='PATH=\"{d}:$PATH\" kari'\n");
     println!("Both tools then send their mpv/IINA arguments straight to Vega.");

@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Vega for ani-cli: the best anime player for ani-cli on Mac (IINA alternative)</title>
+<meta name="description" content="Use Vega as the ani-cli player on macOS. ani-cli --skip works (it is mpv-only and ignored with IINA), Skip Intro from AniSkip, Japanese subtitles from Jimaku, furigana, translation and hardware decoding. Free and open source.">
+<meta name="keywords" content="ani-cli mac, ani-cli player, ani-cli iina, ani-cli skip intro, iina alternative, anime player mac, ani-skip, jimaku, furigana subtitles, mpv mac">
+<meta name="author" content="Diego Aybar">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<link rel="canonical" href="https://diegoaybar.github.io/vega/ani-cli/">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Vega">
+<meta property="og:locale" content="en_US">
+<meta property="og:url" content="https://diegoaybar.github.io/vega/ani-cli/">
+<meta property="og:title" content="Vega × ani-cli: the anime player ani-cli deserves on macOS">
+<meta property="og:description" content="One command to set up. --skip works, Skip Intro from AniSkip, Japanese subtitles from Jimaku, furigana and on-device translation. Free and open source.">
+<meta property="og:image" content="https://diegoaybar.github.io/vega/ani-cli/share.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The Vega app icon next to the words: Vega × ani-cli, the anime player ani-cli deserves on macOS">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Vega × ani-cli: the anime player ani-cli deserves on macOS">
+<meta name="twitter:description" content="--skip works, Skip Intro from AniSkip, Japanese subtitles from Jimaku, furigana and translation. Free.">
+<meta name="twitter:image" content="https://diegoaybar.github.io/vega/ani-cli/share.jpg">
+<meta name="twitter:image:alt" content="The Vega app icon next to the words: Vega × ani-cli">
+<link rel="icon" href="../favicon-32.png" type="image/png" sizes="32x32">
+<link rel="icon" href="../favicon.png" type="image/png" sizes="64x64">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="manifest" href="../site.webmanifest">
+<meta name="theme-color" content="#5b7cff">
+<meta name="color-scheme" content="dark">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "SoftwareApplication",
+      "name": "Vega",
+      "url": "https://diegoaybar.github.io/vega/",
+      "downloadUrl": "https://github.com/diegoaybar/vega/releases/latest",
+      "image": "https://diegoaybar.github.io/vega/icon-512.png",
+      "applicationCategory": "MultimediaApplication",
+      "operatingSystem": "macOS 14 or later (Apple silicon)",
+      "isAccessibleForFree": true,
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "How do I use Vega as the ani-cli player on Mac?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Install Vega, run /Applications/Vega.app/Contents/MacOS/vega install-shims, then add export ANI_CLI_PLAYER=\"$HOME/.local/share/vega/shims/mpv\" to ~/.zshrc. ani-cli then opens every episode in Vega." }
+        },
+        {
+          "@type": "Question",
+          "name": "Does ani-cli --skip work with IINA?",
+          "acceptedAnswer": { "@type": "Answer", "text": "No. ani-cli documents --skip as mpv only, and its IINA command line does not pass the ani-skip options. Vega is called through an mpv-compatible shim, so --skip works, and Vega's anime plugin also adds Skip Intro without it." }
+        },
+        {
+          "@type": "Question",
+          "name": "ani-cli says “Connection error: could not fetch … (curl exit 6)”. What does it mean?",
+          "acceptedAnswer": { "@type": "Answer", "text": "curl exit code 6 means the stream host's name could not be resolved. It is usually your network's DNS blocking the host (common on school and office Wi-Fi). Switch your Mac's DNS to 1.1.1.1 or 8.8.8.8, or use another network." }
+        },
+        {
+          "@type": "Question",
+          "name": "Is Vega free?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Yes. Vega is free and open source under the GPL 3.0 license." }
+        }
+      ]
+    }
+  ]
+}
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdn-uicons.flaticon.com/3.0.0/uicons-regular-rounded/css/uicons-regular-rounded.css">
+<link rel="stylesheet" href="https://cdn-uicons.flaticon.com/3.0.0/uicons-brands/css/uicons-brands.css">
+<link rel="stylesheet" href="../style.css">
+<script type="module" src="../main.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="nav">
+  <div class="wrap nav__bar">
+    <a class="brand" href="../" aria-label="Vega home"><img src="../favicon.png" alt="" width="28" height="28">Vega</a>
+    <nav class="nav__links" aria-label="Sections">
+      <a href="#why">Why Vega</a>
+      <a href="#setup">Set up</a>
+      <a href="#compare">Compare</a>
+      <a href="#faq">FAQ</a>
+    </nav>
+    <div class="nav__actions">
+      <a class="chip" href="https://github.com/diegoaybar/vega" aria-label="Vega on GitHub"><i class="fi fi-brands-github" aria-hidden="true"></i>Star<span class="chip__count" data-stars hidden></span></a>
+      <a class="btn btn--primary btn--sm" href="../#download">Download</a>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero" aria-labelledby="hero-h">
+    <div class="wrap">
+      <a class="pill" href="../"><span class="pill__dot" aria-hidden="true"></span><span class="pill__ver" data-version>v0.2.0</span><span>Vega for ani-cli</span><span class="pill__more">Home →</span></a>
+      <h1 id="hero-h"><span class="grad">The player ani-cli deserves on the Mac.</span></h1>
+      <p class="hero__lead">On macOS, ani-cli opens IINA by default, and IINA is a fine player. But ani-cli treats it as a second-class mpv: <code>--skip</code> is dropped and the anime extras aren’t there. Vega speaks mpv natively and adds what anime needs.</p>
+      <div class="hero__cta">
+        <a class="btn btn--primary" href="../#download"><i class="fi fi-brands-apple" aria-hidden="true"></i>Download Vega</a>
+        <a class="btn btn--ghost" href="#setup"><i class="fi fi-rr-terminal" aria-hidden="true"></i>Set up in one minute</a>
+      </div>
+      <p class="hero__fine">Free and open source · Not affiliated with ani-cli or IINA</p>
+      <div class="shot-frame">
+        <img src="../screens/anilist-info.webp" width="2000" height="1199" fetchpriority="high" alt="Vega playing Chobits episode 2 from ani-cli, with Chobits, episode 2 of 26 and a 71% AniList score in the title pill">
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="why" aria-labelledby="why-h">
+    <div class="wrap">
+      <div class="head reveal">
+        <span class="eyebrow">Why Vega</span>
+        <h2 id="why-h">Why ani-cli users switch from IINA.</h2>
+        <p>Everything here works with a plain <code>ani-cli</code> command.</p>
+      </div>
+      <div class="grid">
+        <article class="card reveal"><span class="tile"><i class="fi fi-rr-forward-fast" aria-hidden="true"></i></span><h3><code>--skip</code> works</h3><p>ani-cli documents <code>--skip</code> as “mpv only”, and its IINA command line leaves the ani-skip options out. Vega is called through an mpv shim, so it works.</p></article>
+        <article class="card reveal"><span class="tile"><i class="fi fi-rr-play-alt" aria-hidden="true"></i></span><h3>Skip Intro without ani-skip</h3><p>Vega finds the show on AniList and adds opening and ending chapters from AniSkip. A Skip Intro button appears with the controls, and you choose when to press it.</p></article>
+        <article class="card reveal"><span class="tile"><i class="fi fi-rr-star" aria-hidden="true"></i></span><h3>Knows the show</h3><p>The episode title ani-cli passes becomes the show, the episode number out of the total and the AniList score, right in the title pill.</p></article>
+        <article class="card reveal"><span class="tile"><i class="fi fi-rr-subtitles" aria-hidden="true"></i></span><h3>Japanese subtitles from Jimaku</h3><p>With a free Jimaku key, Vega downloads the episode’s Japanese subtitles next to the English ones ani-cli already sends, and checks your key as you paste it.</p></article>
+        <article class="card reveal"><span class="tile"><i class="fi fi-rr-graduation-cap" aria-hidden="true"></i></span><h3>Learn while you watch</h3><p>A study line shows the Japanese with furigana or romaji. Click a word for its meaning and conjugation; the episode pauses while you read.</p></article>
+        <article class="card reveal"><span class="tile"><i class="fi fi-rr-battery-full" aria-hidden="true"></i></span><h3>Easy on the battery</h3><p>VideoToolbox decoding, no drawing while paused or hidden, and an Efficient preset that renders at the video’s own resolution.</p></article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="setup" aria-labelledby="setup-h">
+    <div class="wrap">
+      <div class="row reveal">
+        <div class="row__text">
+          <span class="eyebrow">Set up</span>
+          <h2 id="setup-h">One minute, three commands.</h2>
+          <ul class="ticks">
+            <li><b>Install Vega</b> from the <a href="../#download">download page</a> and drag it to Applications.</li>
+            <li><b>Add the shims.</b> Small <code>mpv</code> and <code>iina-cli</code> launchers that hand everything to Vega.</li>
+            <li><b>Point ani-cli at Vega</b> in <code>~/.zshrc</code>, then open a new terminal.</li>
+          </ul>
+          <p class="muted">The opening is skipped for you; <code>--skip</code> also works.</p>
+        </div>
+        <div class="term">
+          <div class="term__bar"><span class="term__dots" aria-hidden="true"><i></i><i></i><i></i></span>zsh<button class="copy" type="button" data-copy><i class="fi fi-rr-copy" aria-hidden="true"></i><span>Copy</span></button></div>
+<pre><span class="p">$ </span>/Applications/Vega.app/Contents/MacOS/vega install-shims
+<span class="p">$ </span>echo 'export ANI_CLI_PLAYER="$HOME/.local/share/vega/shims/mpv"' &gt;&gt; ~/.zshrc
+<span class="c"># open a new terminal, then:</span>
+<span class="p">$ </span>ani-cli frieren</pre>
+        </div>
+      </div>
+      <div class="row row--flip reveal">
+        <div class="row__text">
+          <span class="eyebrow">Skip Intro</span>
+          <h2>Openings, skipped on your terms.</h2>
+          <p>AniSkip’s timestamps become chapters. The button shows with the controls during the opening, and one click lands you on the episode.</p>
+        </div>
+        <div class="row__media"><img src="../screens/skip-intro.webp" width="2000" height="1475" loading="lazy" decoding="async" alt="Vega playing Serial Experiments Lain with a Skip Intro button next to the controls"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="compare" aria-labelledby="compare-h">
+    <div class="wrap">
+      <div class="head reveal">
+        <span class="eyebrow">Compare</span>
+        <h2 id="compare-h">Vega, IINA and mpv with ani-cli.</h2>
+      </div>
+      <div class="table-wrap reveal">
+        <table>
+          <thead><tr><th scope="col">With ani-cli on macOS</th><th scope="col">Vega</th><th scope="col">IINA</th><th scope="col">mpv</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Opens episodes from ani-cli</th><td class="yes">Through the mpv shim</td><td class="yes">The default</td><td class="yes">Yes</td></tr>
+            <tr><th scope="row"><code>ani-cli --skip</code> (ani-skip)</th><td class="yes">Works</td><td class="no">Ignored by ani-cli</td><td class="yes">Works</td></tr>
+            <tr><th scope="row">Skip Intro button from AniSkip</th><td class="yes">Built in</td><td class="no">Not built in</td><td class="no">Needs a script</td></tr>
+            <tr><th scope="row">Japanese subtitles from Jimaku</th><td class="yes">Built in</td><td class="no">Not built in</td><td class="no">Needs a script</td></tr>
+            <tr><th scope="row">Furigana and dictionary on click</th><td class="yes">Built in</td><td class="no">Not built in</td><td class="no">Needs a script</td></tr>
+            <tr><th scope="row">On-device subtitle translation</th><td class="yes">macOS 26</td><td class="no">Not built in</td><td class="no">No</td></tr>
+            <tr><th scope="row">Native Mac interface</th><td class="yes">Apple TV-style glass</td><td class="yes">Yes</td><td class="no">Minimal on-screen bar</td></tr>
+            <tr><th scope="row"><code>mpv.conf</code>, <code>input.conf</code>, Lua scripts</th><td class="yes">All of them</td><td>Partly</td><td class="yes">All of them</td></tr>
+            <tr><th scope="row">Price and license</th><td>Free, GPL-3.0</td><td>Free, GPL-3.0</td><td>Free, GPL-2.0+</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="table-note">IINA is an excellent everyday player. This table is only about watching through ani-cli, checked against ani-cli 5.1, whose help text marks <code>--skip</code> as “mpv only”.</p>
+    </div>
+  </section>
+
+  <section class="section" id="faq" aria-labelledby="faq-h">
+    <div class="wrap">
+      <div class="head reveal">
+        <span class="eyebrow">FAQ</span>
+        <h2 id="faq-h">Questions, answered.</h2>
+      </div>
+      <div class="faq reveal">
+        <details open><summary>ani-cli says “Connection error: could not fetch … (curl exit 6)”<i class="fi fi-rr-angle-small-down" aria-hidden="true"></i></summary><div>
+          <p>curl’s exit code 6 means the stream host’s name couldn’t be resolved, so ani-cli never got as far as opening a player. It’s usually your network’s DNS blocking the host, which is common on school and office Wi-Fi. Compare:</p>
+          <div class="term"><div class="term__bar"><span class="term__dots" aria-hidden="true"><i></i><i></i><i></i></span>zsh</div>
+<pre><span class="p">$ </span>dig +short hls.example.top            <span class="c"># empty: your DNS blocks it</span>
+<span class="p">$ </span>dig +short hls.example.top @1.1.1.1   <span class="c"># addresses: the host is up</span></pre></div>
+          <p>Set your Mac’s DNS to 1.1.1.1 or 8.8.8.8 in System Settings › Wi-Fi › Details › DNS, or use another network.</p>
+        </div></details>
+        <details><summary>“No sources found for sub!”<i class="fi fi-rr-angle-small-down" aria-hidden="true"></i></summary><div><p>ani-cli couldn’t get a stream for that episode. If it follows a curl error, fix that first. Otherwise update ani-cli with <code>ani-cli -U</code> or <code>brew upgrade ani-cli</code>; providers change often.</p></div></details>
+        <details><summary>The study line says there are no Japanese subtitles<i class="fi fi-rr-angle-small-down" aria-hidden="true"></i></summary><div><p>ani-cli streams come with English subtitles only. Vega gets the Japanese ones from Jimaku, which needs a free key: Settings › Extensions › Anime › <b>Get a Free Key…</b>, sign in at jimaku.cc and paste the key. Vega confirms it works right under the field.</p></div></details>
+        <details><summary>ani-cli still opens an old Vega, or IINA<i class="fi fi-rr-angle-small-down" aria-hidden="true"></i></summary><div><p>Check that <code>~/.zshrc</code> has only one <code>ANI_CLI_PLAYER</code> line and it points at <code>~/.local/share/vega/shims/mpv</code>, then open a new terminal. Running <code>vega install-shims</code> again tells you which Vega the shims open and warns if <code>ANI_CLI_PLAYER</code> points elsewhere.</p></div></details>
+        <details><summary>Does it work with kari too?<i class="fi fi-rr-angle-small-down" aria-hidden="true"></i></summary><div><p>Yes. Add <code>alias kari='PATH="$HOME/.local/share/vega/shims:$PATH" kari'</code> to <code>~/.zshrc</code>.</p></div></details>
+        <details><summary>Can I go back to IINA?<i class="fi fi-rr-angle-small-down" aria-hidden="true"></i></summary><div><p>Remove the <code>ANI_CLI_PLAYER</code> line. Vega doesn’t change ani-cli or IINA.</p></div></details>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <div class="wrap">
+    <div class="footer__grid">
+      <div><a class="brand" href="../"><img src="../favicon.png" alt="" width="28" height="28">Vega</a><p>A video player for the Mac, built on mpv.</p></div>
+      <div class="footer__cols">
+        <div><h4>Player</h4><ul><li><a href="../#features">Features</a></li><li><a href="../#download">Download</a></li></ul></div>
+        <div><h4>Project</h4><ul><li><a href="https://github.com/diegoaybar/vega"><i class="fi fi-brands-github" aria-hidden="true"></i> GitHub</a></li><li><a href="https://github.com/diegoaybar/vega/issues/new/choose">Report a bug</a></li></ul></div>
+      </div>
+    </div>
+    <div class="footer__legal"><span>© <span data-year>2026</span> Vega contributors · GPL-3.0</span><span>Not affiliated with ani-cli or IINA.</span></div>
+  </div>
+</footer>
+</body>
+</html>

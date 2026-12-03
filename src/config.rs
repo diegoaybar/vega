@@ -79,34 +79,121 @@ fn bundled_plugins_dir() -> Option<PathBuf> {
 
 /// Records which bundled plugins were already offered, so new ones that ship
 /// with an update get installed while ones the user deleted stay deleted.
+/// Each line is `name<TAB>fingerprint`: the fingerprint of the copy Vega
+/// installed, so an update can tell an untouched copy (safe to refresh) from
+/// one the user edited (left alone).
 pub const BUNDLED_LIST: &str = ".bundled";
 
 pub fn install_bundled_plugins(bundled: &Path, plugins_dir: &Path) -> io::Result<()> {
     let list = plugins_dir.join(BUNDLED_LIST);
-    let mut offered: Vec<String> = match fs::read_to_string(&list) {
-        Ok(text) => text.lines().map(str::to_owned).collect(),
+    let mut offered: Vec<(String, Option<u64>)> = match fs::read_to_string(&list) {
+        Ok(text) => text
+            .lines()
+            .filter(|l| !l.trim().is_empty())
+            .map(|l| match l.split_once('\t') {
+                Some((name, fp)) => (name.to_owned(), u64::from_str_radix(fp.trim(), 16).ok()),
+                None => (l.trim().to_owned(), None),
+            })
+            .collect(),
         // Before this list existed, everything bundled was copied on first run.
-        Err(_) if fs::read_dir(plugins_dir)?.next().is_some() => vec!["chapter-skip".to_owned()],
+        Err(_) if fs::read_dir(plugins_dir)?.next().is_some() => vec![("chapter-skip".to_owned(), None)],
         Err(_) => Vec::new(),
     };
-    let mut changed = false;
+    let original = offered.clone();
     for entry in fs::read_dir(bundled)?.filter_map(Result::ok) {
         let name = entry.file_name().to_string_lossy().into_owned();
-        if !entry.path().is_dir() || offered.contains(&name) {
+        if !entry.path().is_dir() {
             continue;
         }
+        let shipped = fingerprint(&entry.path())?;
         let target = plugins_dir.join(&name);
-        if !target.exists() {
-            copy_tree(&entry.path(), &target)?;
+        match offered.iter().position(|(n, _)| *n == name) {
+            None => {
+                if !target.exists() {
+                    copy_tree(&entry.path(), &target)?;
+                }
+                offered.push((name, Some(shipped)));
+            }
+            // Deleted by the user: stays deleted.
+            Some(_) if !target.exists() => {}
+            Some(i) => {
+                let installed = fingerprint(&target)?;
+                if installed == shipped {
+                    offered[i].1 = Some(shipped);
+                    continue;
+                }
+                match offered[i].1 {
+                    // Edited since Vega installed it: leave it alone.
+                    Some(recorded) if recorded != installed => continue,
+                    // Untouched copy of an older version: refresh it.
+                    Some(_) => {}
+                    // Installed before fingerprints were recorded: keep a backup
+                    // outside the plugins folder in case it was edited.
+                    None => {
+                        let backups = plugins_dir.with_file_name("plugin-backups");
+                        let backup = backups.join(&name);
+                        let _ = fs::remove_dir_all(&backup);
+                        copy_tree(&target, &backup)?;
+                    }
+                }
+                fs::remove_dir_all(&target)?;
+                copy_tree(&entry.path(), &target)?;
+                offered[i].1 = Some(shipped);
+            }
         }
-        offered.push(name);
-        changed = true;
     }
-    if changed || !list.exists() {
+    if offered != original || !list.exists() {
         offered.sort();
-        fs::write(list, offered.join("\n") + "\n")?;
+        let text: String = offered
+            .iter()
+            .map(|(name, fp)| match fp {
+                Some(fp) => format!("{name}\t{fp:016x}\n"),
+                None => format!("{name}\n"),
+            })
+            .collect();
+        fs::write(list, text)?;
     }
     Ok(())
+}
+
+/// FNV-1a over a folder's relative file paths and contents (stable across
+/// Rust versions, unlike `DefaultHasher`). Ignores `.DS_Store` and Vega's own
+/// `.disabled` marker, so toggling a plugin doesn't count as editing it.
+fn fingerprint(dir: &Path) -> io::Result<u64> {
+    fn walk(root: &Path, dir: &Path, files: &mut Vec<(String, PathBuf)>) -> io::Result<()> {
+        for entry in fs::read_dir(dir)? {
+            let entry = entry?;
+            let path = entry.path();
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name == ".DS_Store" || name == DISABLED_MARKER {
+                continue;
+            }
+            if entry.file_type()?.is_dir() {
+                walk(root, &path, files)?;
+            } else {
+                let rel = path.strip_prefix(root).unwrap_or(&path).to_string_lossy().into_owned();
+                files.push((rel, path));
+            }
+        }
+        Ok(())
+    }
+    let mut files = Vec::new();
+    walk(dir, dir, &mut files)?;
+    files.sort();
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    let mut feed = |bytes: &[u8]| {
+        for b in bytes {
+            hash ^= u64::from(*b);
+            hash = hash.wrapping_mul(0x0100_0000_01b3);
+        }
+    };
+    for (rel, path) in files {
+        feed(rel.as_bytes());
+        feed(&[0]);
+        feed(&fs::read(path)?);
+        feed(&[0]);
+    }
+    Ok(hash)
 }
 
 fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {
@@ -179,6 +266,47 @@ pub struct PluginManifest {
     pub version: String,
     pub description: String,
     pub author: String,
+    /// Settings the plugin declares with `[options.<key>]` tables, shown in
+    /// Settings › Extensions in the order they appear.
+    pub options: Vec<PluginOption>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum OptionKind {
+    Text,
+    /// Shown as a password field.
+    Secret,
+    Bool,
+    Choice(Vec<String>),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct PluginOption {
+    pub key: String,
+    pub kind: OptionKind,
+    pub label: String,
+    pub help: String,
+    pub default: String,
+    /// A web page with a button next to the field, e.g. where to get an API key.
+    pub link: String,
+    pub link_label: String,
+    /// A check Vega knows how to run on the value (currently only `jimaku`).
+    pub validate: String,
+}
+
+impl PluginOption {
+    fn new(key: &str) -> Self {
+        PluginOption {
+            key: key.to_owned(),
+            kind: OptionKind::Text,
+            label: key.replace('_', " "),
+            help: String::new(),
+            default: String::new(),
+            link: String::new(),
+            link_label: String::new(),
+            validate: String::new(),
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -193,23 +321,151 @@ pub const MANIFEST_FILE: &str = "plugin.toml";
 
 pub fn parse_manifest(text: &str, fallback_id: &str) -> PluginManifest {
     let mut m = PluginManifest { id: fallback_id.to_owned(), name: fallback_id.to_owned(), ..Default::default() };
+    // None: top level. Some(None): a table we ignore. Some(Some(i)): options[i].
+    let mut section: Option<Option<usize>> = None;
     for line in text.lines() {
         let line = line.trim();
-        if line.is_empty() || line.starts_with('#') || line.starts_with('[') {
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        if let Some(header) = line.strip_prefix('[') {
+            let name = header.split(']').next().unwrap_or("").trim();
+            section = Some(match name.strip_prefix("options.") {
+                Some(key)
+                    if !key.is_empty() && key.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') =>
+                {
+                    m.options.push(PluginOption::new(key));
+                    Some(m.options.len() - 1)
+                }
+                _ => None,
+            });
             continue;
         }
         let Some((key, raw)) = line.split_once('=') else { continue };
-        let value = unquote(raw.trim());
-        match key.trim() {
-            "id" => m.id = value,
-            "name" => m.name = value,
-            "version" => m.version = value,
-            "description" => m.description = value,
-            "author" => m.author = value,
-            _ => {}
+        let key = key.trim();
+        match section {
+            None => {
+                let value = unquote(raw.trim());
+                match key {
+                    "id" => m.id = value,
+                    "name" => m.name = value,
+                    "version" => m.version = value,
+                    "description" => m.description = value,
+                    "author" => m.author = value,
+                    _ => {}
+                }
+            }
+            Some(None) => {}
+            Some(Some(i)) => {
+                let o = &mut m.options[i];
+                let raw = raw.trim();
+                match key {
+                    "type" => {
+                        o.kind = match unquote(raw).as_str() {
+                            "secret" | "password" => OptionKind::Secret,
+                            "bool" | "boolean" => OptionKind::Bool,
+                            "choice" => OptionKind::Choice(match &o.kind {
+                                OptionKind::Choice(c) => c.clone(),
+                                _ => Vec::new(),
+                            }),
+                            _ => OptionKind::Text,
+                        }
+                    }
+                    "choices" => o.kind = OptionKind::Choice(parse_list(raw)),
+                    "label" => o.label = unquote(raw),
+                    "help" => o.help = unquote(raw),
+                    "default" => o.default = unquote(raw),
+                    "link" => o.link = unquote(raw),
+                    "link_label" => o.link_label = unquote(raw),
+                    "validate" => o.validate = unquote(raw),
+                    _ => {}
+                }
+            }
+        }
+    }
+    for o in &mut m.options {
+        if o.kind == OptionKind::Bool {
+            o.default = if bool_value(&o.default).unwrap_or(false) { "yes" } else { "no" }.to_owned();
         }
     }
     m
+}
+
+/// `["a", "b"]` as a list of strings.
+fn parse_list(raw: &str) -> Vec<String> {
+    let inner = raw.trim().trim_start_matches('[');
+    let inner = inner.rsplit_once(']').map(|(a, _)| a).unwrap_or(inner);
+    inner.split(',').map(|s| unquote(s.trim())).filter(|s| !s.is_empty()).collect()
+}
+
+/// mpv's flag spellings.
+pub fn bool_value(s: &str) -> Option<bool> {
+    match s.trim().to_ascii_lowercase().as_str() {
+        "yes" | "true" | "1" | "on" => Some(true),
+        "no" | "false" | "0" | "off" | "" => Some(false),
+        _ => None,
+    }
+}
+
+/// Plugin option values live in mpv's own `script-opts/<script>.conf` in
+/// Vega's config folder, which mpv reads when the script calls
+/// `options.read_options`. Vega rewrites only the keys it manages and keeps
+/// every other line, so hand edits survive.
+pub fn script_opts_path(config_dir: &Path, script: &str) -> PathBuf {
+    config_dir.join("script-opts").join(format!("{script}.conf"))
+}
+
+pub fn read_script_opts(config_dir: &Path, script: &str) -> Vec<(String, String)> {
+    let Ok(text) = fs::read_to_string(script_opts_path(config_dir, script)) else { return Vec::new() };
+    text.lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .filter_map(|l| l.split_once('='))
+        .map(|(k, v)| (k.trim().to_owned(), v.to_owned()))
+        .collect()
+}
+
+pub fn script_opt(config_dir: &Path, script: &str, key: &str) -> Option<String> {
+    read_script_opts(config_dir, script).into_iter().rev().find(|(k, _)| k == key).map(|(_, v)| v)
+}
+
+pub fn write_script_opt(config_dir: &Path, script: &str, key: &str, value: &str) -> io::Result<()> {
+    let path = script_opts_path(config_dir, script);
+    let text = fs::read_to_string(&path).unwrap_or_default();
+    let mut lines: Vec<String> = Vec::new();
+    let mut written = false;
+    for line in text.lines() {
+        let is_key = line.trim().split_once('=').is_some_and(|(k, _)| k.trim() == key) && !line.trim().starts_with('#');
+        if is_key {
+            if !written {
+                lines.push(format!("{key}={value}"));
+                written = true;
+            }
+        } else {
+            lines.push(line.to_owned());
+        }
+    }
+    if !written {
+        lines.push(format!("{key}={value}"));
+    }
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir)?;
+    }
+    let mut out = lines.join("\n");
+    out.push('\n');
+    fs::write(&path, out)?;
+    #[cfg(unix)]
+    {
+        // May hold API keys.
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(&path, fs::Permissions::from_mode(0o600));
+    }
+    Ok(())
+}
+
+/// The script name mpv gives a plugin folder (its folder name).
+pub fn script_name(plugin: &Plugin) -> String {
+    plugin.dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| plugin.manifest.id.clone())
 }
 
 fn unquote(raw: &str) -> String {
@@ -247,13 +503,47 @@ mod tests {
     #[test]
     fn manifest_subset_of_toml() {
         let m = parse_manifest(
-            "# comment\nid = \"chapter-skip\"\nname = \"Chapter Skip\" # trailing\nversion = 1.2\n[extra]\ndescription = \"Skip \\\"OP\\\"\"\n",
+            "# comment\nid = \"chapter-skip\"\nname = \"Chapter Skip\" # trailing\nversion = 1.2\ndescription = \"Skip \\\"OP\\\"\"\n[extra]\nname = \"ignored\"\n",
             "fallback",
         );
         assert_eq!(m.id, "chapter-skip");
         assert_eq!(m.name, "Chapter Skip");
         assert_eq!(m.version, "1.2");
         assert_eq!(m.description, "Skip \"OP\"");
+    }
+
+    #[test]
+    fn manifest_options() {
+        let m = parse_manifest(
+            "id = \"anime\"\n[options.jimaku_key]\ntype = \"secret\"\nlabel = \"Jimaku API key\"\nlink = \"https://jimaku.cc/account\"\nvalidate = \"jimaku\"\n\n[options.chapters]\ntype = \"bool\"\ndefault = true\n\n[options.mode]\ntype = \"choice\"\nchoices = [\"a\", \"b\"]\ndefault = \"b\"\n[other]\nid = \"ignored\"\n",
+            "x",
+        );
+        assert_eq!(m.id, "anime");
+        assert_eq!(m.options.len(), 3);
+        assert_eq!(m.options[0].kind, OptionKind::Secret);
+        assert_eq!(m.options[0].label, "Jimaku API key");
+        assert_eq!(m.options[0].validate, "jimaku");
+        assert_eq!(m.options[1].kind, OptionKind::Bool);
+        assert_eq!(m.options[1].default, "yes");
+        assert_eq!(m.options[2].kind, OptionKind::Choice(vec!["a".into(), "b".into()]));
+        assert_eq!(m.options[2].default, "b");
+    }
+
+    #[test]
+    fn script_opts_keep_other_lines() {
+        let dir = std::env::temp_dir().join(format!("vega-opts-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("script-opts")).unwrap();
+        fs::write(script_opts_path(&dir, "anime"), "# mine\nannounce=no\njimaku_key=old\n").unwrap();
+        write_script_opt(&dir, "anime", "jimaku_key", "new").unwrap();
+        write_script_opt(&dir, "anime", "chapters", "yes").unwrap();
+        assert_eq!(
+            fs::read_to_string(script_opts_path(&dir, "anime")).unwrap(),
+            "# mine\nannounce=no\njimaku_key=new\nchapters=yes\n"
+        );
+        assert_eq!(script_opt(&dir, "anime", "announce").as_deref(), Some("no"));
+        assert_eq!(script_opt(&dir, "chapter-skip", "auto"), None);
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -280,6 +570,47 @@ mod tests {
         fs::remove_dir_all(user.join("anime")).unwrap();
         install_bundled_plugins(&bundled, &user).unwrap();
         assert!(!user.join("anime").exists());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn bundled_plugins_refresh_unless_edited() {
+        let root = std::env::temp_dir().join(format!("vega-refresh-{}", std::process::id()));
+        let (bundled, user) = (root.join("bundled"), root.join("plugins"));
+        for p in ["anime", "chapter-skip"] {
+            fs::create_dir_all(bundled.join(p)).unwrap();
+            fs::write(bundled.join(p).join("main.lua"), "-- v1").unwrap();
+        }
+        fs::create_dir_all(&user).unwrap();
+        install_bundled_plugins(&bundled, &user).unwrap();
+        // The user edits chapter-skip and disables anime (disabling is not an edit).
+        fs::write(user.join("chapter-skip/main.lua"), "-- mine").unwrap();
+        fs::write(user.join("anime").join(DISABLED_MARKER), "").unwrap();
+        // An update ships v2 of both.
+        for p in ["anime", "chapter-skip"] {
+            fs::write(bundled.join(p).join("main.lua"), "-- v2").unwrap();
+        }
+        install_bundled_plugins(&bundled, &user).unwrap();
+        assert_eq!(fs::read_to_string(user.join("anime/main.lua")).unwrap(), "-- v2");
+        assert_eq!(fs::read_to_string(user.join("chapter-skip/main.lua")).unwrap(), "-- mine");
+        // Running again changes nothing.
+        install_bundled_plugins(&bundled, &user).unwrap();
+        assert_eq!(fs::read_to_string(user.join("chapter-skip/main.lua")).unwrap(), "-- mine");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn legacy_entries_refresh_with_backup() {
+        let root = std::env::temp_dir().join(format!("vega-legacy-{}", std::process::id()));
+        let (bundled, user) = (root.join("bundled"), root.join("plugins"));
+        fs::create_dir_all(bundled.join("anime")).unwrap();
+        fs::write(bundled.join("anime/main.lua"), "-- v2").unwrap();
+        fs::create_dir_all(user.join("anime")).unwrap();
+        fs::write(user.join("anime/main.lua"), "-- v1").unwrap();
+        fs::write(user.join(BUNDLED_LIST), "anime\n").unwrap();
+        install_bundled_plugins(&bundled, &user).unwrap();
+        assert_eq!(fs::read_to_string(user.join("anime/main.lua")).unwrap(), "-- v2");
+        assert_eq!(fs::read_to_string(root.join("plugin-backups/anime/main.lua")).unwrap(), "-- v1");
         let _ = fs::remove_dir_all(&root);
     }
 

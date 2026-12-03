@@ -1,0 +1,14 @@
+{
+  "name": "Vega",
+  "short_name": "Vega",
+  "description": "A free video player for the Mac, built on mpv.",
+  "start_url": "/vega/",
+  "scope": "/vega/",
+  "display": "standalone",
+  "background_color": "#070a12",
+  "theme_color": "#5b7cff",
+  "icons": [
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "apple-touch-icon.png", "sizes": "180x180", "type": "image/png" }
+  ]
+}

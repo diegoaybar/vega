@@ -27,7 +27,44 @@ author = "you"
 description = "Shows a Skip Intro button on opening chapters"
 ```
 
-Only `key = "value"` lines are read; comments and sections are ignored.
+Top-level `key = "value"` lines are read; other tables are ignored.
+
+### Settings
+
+Each `[options.<key>]` table adds a field for the plugin on the
+**Settings › Extensions** tab, in the order they appear:
+
+```toml
+[options.auto]
+type = "bool"            # text (default), secret, bool or choice
+label = "Skip automatically"
+help = "Skips openings, endings and recaps without asking."
+default = false
+
+[options.seconds]
+type = "choice"
+label = "Show the Skip button for"
+choices = ["5", "10", "15", "30"]
+default = "10"
+
+[options.api_key]
+type = "secret"          # a password field
+label = "API key"
+link = "https://example.com/account"   # adds a button that opens this page
+link_label = "Get a Key…"
+```
+
+Values are saved in mpv's own `~/.config/vega/script-opts/<folder>.conf`
+(only the ones the user changed), so read them the usual way and pass a
+callback to apply changes made while a video is playing:
+
+```lua
+local opts = { auto = false, seconds = 10, api_key = "" }
+require("mp.options").read_options(opts, "chapter-skip", function() end)
+```
+
+The Extensions tab also has the **Enabled** checkbox, which takes effect on
+the next launch.
 
 ## Talking to the UI
 
@@ -38,13 +75,15 @@ unused.
 | Message | Effect |
 | --- | --- |
 | `vega toast <text> [seconds]` | glass notification at the top of the window |
-| `vega action-show <label> <command> [seconds]` | large glass button at the bottom right (Skip Intro style); `0` seconds = until hidden |
+| `vega action-show <label> <command> [seconds]` | large glass button at the bottom right (Skip Intro style), shown together with the player controls; `0` seconds = until hidden |
 | `vega action-hide` | hide that button |
 | `vega button-add <id> <sf-symbol> <tooltip> <command>` | add an icon button to the bottom-right control pill |
 | `vega button-remove <id>` | remove it |
 | `vega menu-add <id> <title> <command>` | add an item to the **Plugins** menu |
 | `vega menu-remove <id>` | remove it |
 | `vega controls show\|hide` | show or hide the player controls |
+| `vega settings general\|subtitles\|learning` | open Settings at that tab |
+| `vega settings extensions <id>` | open Settings › Extensions at a plugin's settings |
 
 `<command>` is any mpv input command, run with `mpv_command_string`. To call
 back into your own script, use `script-message-to <your-script-name> <msg>`.
@@ -67,6 +106,10 @@ mp.commandv("script-message", "vega", "button-add", "hello", "hand.wave",
 | `user-data/vega/study` | `yes` while the Japanese study line is on |
 | `user-data/vega/cache-dir` | a folder plugins may write downloads to |
 | `user-data/vega/anime` | set by the anime plugin: JSON with `title`, `anilist_id`, `mal_id`, `episode`, `url` |
+
+Read these with `mp.get_property_native()` (or observe them as `"native"`).
+`mp.get_property()` returns `user-data` strings JSON-quoted, so it gives
+`"yes"` with the quotes instead of `yes`.
 
 ## Managing plugins
 
@@ -94,3 +137,11 @@ The bundled example is `plugins/chapter-skip`. Install it with:
 ```sh
 cp -R plugins/chapter-skip ~/.config/vega/plugins/
 ```
+
+## Bundled plugins and updates
+
+Vega copies its bundled plugins into `~/.config/vega/plugins/` and records a
+fingerprint of each copy. When an update ships a newer version, untouched
+copies are replaced; a copy you edited is left alone. Deleting a bundled
+plugin keeps it deleted. Copies installed by Vega 0.1 are refreshed once, with
+the old copy saved in `~/.config/vega/plugin-backups/`.

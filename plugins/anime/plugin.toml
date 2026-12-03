@@ -3,3 +3,21 @@ name = "Anime"
 version = "1.0"
 author = "Vega"
 description = "Recognizes anime with AniList, adds Opening/Ending chapters from AniSkip, and downloads Japanese subtitles from Jimaku for the study line"
+
+[options.jimaku_key]
+type = "secret"
+label = "Jimaku API key"
+help = "Downloads Japanese subtitles for the study line. The key is free."
+link = "https://jimaku.cc/account"
+link_label = "Get a Free Key…"
+validate = "jimaku"
+
+[options.chapters]
+type = "bool"
+label = "Add Opening/Ending chapters from AniSkip"
+default = true
+
+[options.announce]
+type = "bool"
+label = "Show the title and episode when a show starts"
+default = true

@@ -1,0 +1,5 @@
+# Keep GitHub's language bar about the app itself: the website is
+# documentation, and the packaging scripts are not part of the player.
+site/** linguist-documentation
+*.sh linguist-detectable=false
+dev/** linguist-detectable=false

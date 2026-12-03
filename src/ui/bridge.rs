@@ -231,6 +231,29 @@ define_class!(
             with_controller(|c| c.check_for_updates(true));
         }
 
+        #[unsafe(method(extensionChanged:))]
+        fn extension_changed(&self, _sender: Option<&AnyObject>) {
+            with_controller(|c| c.extension_changed());
+        }
+
+        #[unsafe(method(extensionSelected:))]
+        fn extension_selected(&self, _sender: Option<&AnyObject>) {
+            with_controller(|c| c.extension_selected());
+        }
+
+        #[unsafe(method(openExtensionLink:))]
+        fn open_extension_link(&self, sender: &objc2_app_kit::NSButton) {
+            let tag = sender.tag();
+            with_controller(|c| c.open_extension_link(tag));
+        }
+
+        #[unsafe(method(openAnimeExtension:))]
+        fn open_anime_extension(&self, _sender: Option<&AnyObject>) {
+            with_controller(|c| {
+                c.show_settings_tab(crate::ui::settings_window::SettingsTab::Extensions("anime".into()))
+            });
+        }
+
         #[unsafe(method(openPluginsFolder:))]
         fn open_plugins_folder(&self, _sender: Option<&AnyObject>) {
             with_controller(|c| c.open_plugins_folder());

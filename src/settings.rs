@@ -26,7 +26,10 @@ pub struct Settings {
     pub study: bool,
     pub study_script: StudyScript,
     pub study_pause: bool,
-    pub jimaku_key: String,
+    /// Read from settings written by Vega 0.2 betas, which kept the Jimaku key
+    /// here. It now belongs to the Anime extension; see `take_legacy_jimaku_key`.
+    /// Never written back.
+    pub legacy_jimaku_key: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -125,7 +128,7 @@ impl Default for Settings {
             study: false,
             study_script: StudyScript::Furigana,
             study_pause: true,
-            jimaku_key: String::new(),
+            legacy_jimaku_key: String::new(),
         }
     }
 }
@@ -208,7 +211,7 @@ impl Settings {
                 "study" => s.study = parse_bool(value).unwrap_or(s.study),
                 "study-script" => s.study_script = StudyScript::parse(value).unwrap_or(s.study_script),
                 "study-pause" => s.study_pause = parse_bool(value).unwrap_or(s.study_pause),
-                "jimaku-key" => s.jimaku_key = value.chars().filter(|c| c.is_ascii_graphic()).collect(),
+                "jimaku-key" => s.legacy_jimaku_key = value.chars().filter(|c| c.is_ascii_graphic()).collect(),
                 _ => {}
             }
         }
@@ -221,7 +224,7 @@ impl Settings {
              language={}\nquality={}\nhdr={}\nauto-update={}\nclick-to-pause={}\n\
              sub-languages={}\naudio-languages={}\nsub-font={}\nsub-size={}\nsub-color={}\n\
              sub-outline={}\nsub-background={}\nsub-bold={}\nsub-position={}\nsub-override-ass={}\n\
-             translate={}\ntranslate-to={}\nstudy={}\nstudy-script={}\nstudy-pause={}\njimaku-key={}\n",
+             translate={}\ntranslate-to={}\nstudy={}\nstudy-script={}\nstudy-pause={}\n",
             self.language,
             quality_key(self.quality),
             yes_no(self.hdr),
@@ -242,7 +245,6 @@ impl Settings {
             yes_no(self.study),
             self.study_script.key(),
             yes_no(self.study_pause),
-            self.jimaku_key,
         )
     }
 
@@ -299,10 +301,16 @@ mod tests {
             study: true,
             study_script: StudyScript::Romaji,
             study_pause: false,
-            jimaku_key: "abc123".into(),
             ..Default::default()
         };
         assert_eq!(Settings::parse(&s.serialize()), s);
+    }
+
+    #[test]
+    fn legacy_jimaku_key_is_read_not_written() {
+        let s = Settings::parse("study=yes\njimaku-key=abc 123\n");
+        assert_eq!(s.legacy_jimaku_key, "abc123");
+        assert!(!s.serialize().contains("jimaku"));
     }
 
     #[test]
