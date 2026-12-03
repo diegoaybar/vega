@@ -39,6 +39,8 @@ use crate::updater::{self, Release};
 
 #[path = "learning.rs"]
 mod learning;
+#[path = "subsync.rs"]
+mod subsync;
 
 use crate::ui::study::StudyView;
 use learning::Learning;
@@ -233,6 +235,8 @@ const SUB_DELAY_RESET: isize = 5;
 const SUB_LOAD_FILE: isize = 6;
 const SUB_STUDY: isize = 7;
 const SUB_TRANSLATE: isize = 8;
+const SUB_SYNC_NOW: isize = 9;
+const SUB_SYNC_AUTO: isize = 10;
 
 pub struct Controller {
     mtm: MainThreadMarker,
@@ -247,6 +251,7 @@ pub struct Controller {
     ui: Ui,
     study_view: Retained<StudyView>,
     learning: RefCell<Learning>,
+    subsync: RefCell<subsync::SubSync>,
     plugins_menu: Retained<NSMenu>,
     now_playing: Option<NowPlaying>,
     state: RefCell<State>,
@@ -557,6 +562,7 @@ impl Controller {
             ui,
             study_view,
             learning: RefCell::new(Learning::default()),
+            subsync: RefCell::new(subsync::SubSync::default()),
             plugins_menu,
             now_playing,
             state: RefCell::new(State {
@@ -658,6 +664,7 @@ impl Controller {
             }
             Event::StartFile => {
                 self.state.borrow_mut().started = true;
+                self.subsync_new_file();
                 self.set_buffering(true);
             }
             Event::FileLoaded => self.file_loaded(),
@@ -712,6 +719,9 @@ impl Controller {
     }
 
     fn property_changed(&self, id: u64, value: Value) {
+        if id == learning::PROP_TRACKS {
+            self.auto_sync_subtitles();
+        }
         if self.learning_property(id, &value) {
             return;
         }
@@ -1809,6 +1819,9 @@ impl Controller {
         menu.addItem(&self.menu_item(&format!("    {}", tr(T::ResetDelay)), action, SUB_DELAY_RESET, false));
         menu.addItem(&NSMenuItem::separatorItem(self.mtm));
         menu.addItem(&self.menu_item(tr(T::LoadSubtitle), action, SUB_LOAD_FILE, false));
+        menu.addItem(&self.menu_item(tr(T::SyncNow), action, SUB_SYNC_NOW, false));
+        let auto = self.settings.borrow().sub_sync;
+        menu.addItem(&self.menu_item(tr(T::SyncAutomatically), action, SUB_SYNC_AUTO, auto));
         menu.addItem(&NSMenuItem::separatorItem(self.mtm));
         let (study, translating) = {
             let s = self.settings.borrow();
@@ -1827,6 +1840,8 @@ impl Controller {
             SUB_DELAY_RESET => self.mpv.set_f64("sub-delay", 0.0),
             SUB_STUDY => self.toggle_study(),
             SUB_TRANSLATE => self.toggle_translate(),
+            SUB_SYNC_NOW => self.sync_subtitles_now(),
+            SUB_SYNC_AUTO => self.toggle_sub_sync(),
             SUB_LOAD_FILE => {
                 let panel = NSOpenPanel::openPanel(self.mtm);
                 panel.setAllowsMultipleSelection(false);
@@ -1951,6 +1966,9 @@ impl Controller {
             self.update_hdr();
         }
         self.apply_learning_settings(&previous);
+        if next.sub_sync && !previous.sub_sync {
+            self.auto_sync_subtitles();
+        }
     }
 
     pub fn start_update_check(&self) {

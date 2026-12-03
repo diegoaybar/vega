@@ -98,6 +98,7 @@ pub struct SettingsWindow {
     sub_bold: Retained<NSButton>,
     sub_position: Retained<NSSlider>,
     sub_override: Retained<NSButton>,
+    sub_sync: Retained<NSButton>,
     translate: Retained<NSPopUpButton>,
     translate_to: Retained<NSPopUpButton>,
     study: Retained<NSButton>,
@@ -324,6 +325,7 @@ impl SettingsWindow {
         let sub_bold = subs.checkbox(tr(T::Bold), s.sub_bold);
         let sub_background = subs.checkbox(tr(T::BackgroundBox), s.sub_background);
         let sub_override = subs.checkbox(tr(T::OverrideAss), s.sub_override_ass);
+        let sub_sync = subs.checkbox(tr(T::SyncAutomatically), s.sub_sync);
 
         subs.y += 8.0;
         let translate_items = [tr(T::TranslateOff), tr(T::TranslateReplace), tr(T::TranslateBoth)];
@@ -377,6 +379,7 @@ impl SettingsWindow {
             sub_bold,
             sub_position,
             sub_override,
+            sub_sync,
             translate,
             translate_to,
             study,
@@ -397,6 +400,7 @@ impl SettingsWindow {
         let translate = TranslateMode::ALL.iter().position(|m| *m == s.translate).unwrap_or(0);
         self.translate.selectItemAtIndex(translate as isize);
         self.study.setState(s.study.into());
+        self.sub_sync.setState(s.sub_sync.into());
     }
 
     pub fn set_update_status(&self, text: &str) {
@@ -520,6 +524,7 @@ impl SettingsWindow {
             sub_bold: on(&self.sub_bold),
             sub_position: self.sub_position.doubleValue().round() as u32,
             sub_override_ass: on(&self.sub_override),
+            sub_sync: on(&self.sub_sync),
             translate: TranslateMode::ALL
                 .get(self.translate.indexOfSelectedItem().max(0) as usize)
                 .copied()

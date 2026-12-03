@@ -21,6 +21,8 @@ pub struct Settings {
     pub sub_bold: bool,
     pub sub_position: u32,
     pub sub_override_ass: bool,
+    /// Line external subtitles up with the audio when they load.
+    pub sub_sync: bool,
     pub translate: TranslateMode,
     pub translate_to: String,
     pub study: bool,
@@ -123,6 +125,7 @@ impl Default for Settings {
             sub_bold: true,
             sub_position: 100,
             sub_override_ass: false,
+            sub_sync: true,
             translate: TranslateMode::Off,
             translate_to: "auto".into(),
             study: false,
@@ -206,6 +209,7 @@ impl Settings {
                     s.sub_position = value.parse().map(|v: u32| v.clamp(50, 100)).unwrap_or(s.sub_position)
                 }
                 "sub-override-ass" => s.sub_override_ass = parse_bool(value).unwrap_or(s.sub_override_ass),
+                "sub-sync" => s.sub_sync = parse_bool(value).unwrap_or(s.sub_sync),
                 "translate" => s.translate = TranslateMode::parse(value).unwrap_or(s.translate),
                 "translate-to" if !value.is_empty() => s.translate_to = value.to_owned(),
                 "study" => s.study = parse_bool(value).unwrap_or(s.study),
@@ -223,7 +227,7 @@ impl Settings {
             "# Written by Vega's Settings window. mpv.conf and command-line options override these.\n\
              language={}\nquality={}\nhdr={}\nauto-update={}\nclick-to-pause={}\n\
              sub-languages={}\naudio-languages={}\nsub-font={}\nsub-size={}\nsub-color={}\n\
-             sub-outline={}\nsub-background={}\nsub-bold={}\nsub-position={}\nsub-override-ass={}\n\
+             sub-outline={}\nsub-background={}\nsub-bold={}\nsub-position={}\nsub-override-ass={}\nsub-sync={}\n\
              translate={}\ntranslate-to={}\nstudy={}\nstudy-script={}\nstudy-pause={}\n",
             self.language,
             quality_key(self.quality),
@@ -240,6 +244,7 @@ impl Settings {
             yes_no(self.sub_bold),
             self.sub_position,
             yes_no(self.sub_override_ass),
+            yes_no(self.sub_sync),
             self.translate.key(),
             self.translate_to,
             yes_no(self.study),
@@ -301,6 +306,7 @@ mod tests {
             study: true,
             study_script: StudyScript::Romaji,
             study_pause: false,
+            sub_sync: false,
             ..Default::default()
         };
         assert_eq!(Settings::parse(&s.serialize()), s);

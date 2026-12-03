@@ -265,7 +265,12 @@ impl Mpv {
     }
 
     pub fn next_event(&self) -> Option<Event> {
-        let ev = unsafe { &*ffi::mpv_wait_event(self.raw(), 0.0) };
+        self.wait_event(0.0)
+    }
+
+    /// Blocks up to `timeout` seconds for the next event.
+    pub fn wait_event(&self, timeout: f64) -> Option<Event> {
+        let ev = unsafe { &*ffi::mpv_wait_event(self.raw(), timeout) };
         if ev.event_id == ffi::MPV_EVENT_NONE {
             return None;
         }
