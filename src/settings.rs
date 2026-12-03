@@ -11,7 +11,6 @@ pub struct Settings {
     pub hdr: bool,
     pub auto_update: bool,
     pub click_to_pause: bool,
-    pub sub_languages: String,
     pub audio_languages: String,
     pub sub_font: String,
     pub sub_size: u32,
@@ -115,7 +114,6 @@ impl Default for Settings {
             hdr: true,
             auto_update: true,
             click_to_pause: true,
-            sub_languages: String::new(),
             audio_languages: String::new(),
             sub_font: "Helvetica Neue".into(),
             sub_size: 46,
@@ -197,7 +195,6 @@ impl Settings {
                 "hdr" => s.hdr = parse_bool(value).unwrap_or(s.hdr),
                 "auto-update" => s.auto_update = parse_bool(value).unwrap_or(s.auto_update),
                 "click-to-pause" => s.click_to_pause = parse_bool(value).unwrap_or(s.click_to_pause),
-                "sub-languages" => s.sub_languages = value.to_owned(),
                 "audio-languages" => s.audio_languages = value.to_owned(),
                 "sub-font" if !value.is_empty() => s.sub_font = value.to_owned(),
                 "sub-size" => s.sub_size = value.parse().map(|v: u32| v.clamp(20, 90)).unwrap_or(s.sub_size),
@@ -226,7 +223,7 @@ impl Settings {
         format!(
             "# Written by Vega's Settings window. mpv.conf and command-line options override these.\n\
              language={}\nquality={}\nhdr={}\nauto-update={}\nclick-to-pause={}\n\
-             sub-languages={}\naudio-languages={}\nsub-font={}\nsub-size={}\nsub-color={}\n\
+             audio-languages={}\nsub-font={}\nsub-size={}\nsub-color={}\n\
              sub-outline={}\nsub-background={}\nsub-bold={}\nsub-position={}\nsub-override-ass={}\n\
              translate={}\ntranslate-to={}\nstudy={}\nstudy-script={}\nstudy-pause={}\n\
              speech-subtitles={}\nspeech-language={}\n",
@@ -235,7 +232,6 @@ impl Settings {
             yes_no(self.hdr),
             yes_no(self.auto_update),
             yes_no(self.click_to_pause),
-            self.sub_languages,
             self.audio_languages,
             self.sub_font,
             self.sub_size,
@@ -282,9 +278,6 @@ impl Settings {
 
     pub fn language_options(&self) -> Vec<(&'static str, String)> {
         let mut opts = Vec::new();
-        if !self.sub_languages.trim().is_empty() {
-            opts.push(("slang", self.sub_languages.replace(' ', "")));
-        }
         if !self.audio_languages.trim().is_empty() {
             opts.push(("alang", self.audio_languages.replace(' ', "")));
         }
@@ -300,7 +293,6 @@ mod tests {
     fn round_trip() {
         let s = Settings {
             quality: Quality::High,
-            sub_languages: "en, es".into(),
             sub_background: true,
             sub_color: "#FFEE00".into(),
             translate: TranslateMode::Both,

@@ -88,7 +88,6 @@ pub enum T {
     ClickToPause,
     AutoUpdate,
     CheckNow,
-    SubtitleLanguages,
     AudioLanguages,
     LanguagesHint,
     Font,
@@ -488,15 +487,6 @@ fn table(key: T) -> [&'static str; 7] {
         CheckNow => {
             ["Check Now", "Buscar ahora", "Verificar agora", "Vérifier", "Jetzt suchen", "今すぐ確認", "立即检查"]
         }
-        SubtitleLanguages => [
-            "Preferred subtitle languages",
-            "Idiomas de subtítulos preferidos",
-            "Idiomas de legenda preferidos",
-            "Langues de sous-titres préférées",
-            "Bevorzugte Untertitelsprachen",
-            "優先する字幕の言語",
-            "首选字幕语言",
-        ],
         AudioLanguages => [
             "Preferred audio languages",
             "Idiomas de audio preferidos",

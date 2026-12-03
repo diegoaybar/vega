@@ -33,11 +33,33 @@ if [ -f assets/AppIcon.png ]; then
     iconutil -c icns "$iconset" -o "$app/Contents/Resources/AppIcon.icns"
 fi
 
+# Swift's concurrency runtime ships with macOS (in the shared cache, so there
+# is no file at its path). The linker records it as @rpath/..., which
+# dylibbundler cannot find and then prompts for forever; name the system copy.
+for lib in libswift_Concurrency.dylib; do
+    install_name_tool -change "@rpath/$lib" "/usr/lib/swift/$lib" "$app/Contents/MacOS/vega" 2>/dev/null || true
+done
+
 if [ "$dist" = yes ]; then
-    dylibbundler -od -b -cd \
+    # stdin from /dev/null: fail instead of waiting for a path when a library is missing.
+    # -ns: everything is signed below, after the attributes are cleared.
+    xattr -cr "$app"
+    dylibbundler -od -b -cd -ns \
         -x "$app/Contents/MacOS/vega" \
         -d "$app/Contents/Frameworks/" \
-        -p @executable_path/../Frameworks/ >/dev/null
+        -p @executable_path/../Frameworks/ >/dev/null </dev/null
+    # dylibbundler rewrites every rpath (Homebrew's and /usr/lib/swift) to the
+    # Frameworks folder, leaving duplicates that dyld refuses to load.
+    for file in "$app/Contents/MacOS/vega" "$app"/Contents/Frameworks/*.dylib; do
+        otool -l "$file" | awk '/cmd LC_RPATH/ { getline; getline; print $2 }' | sort | uniq -d |
+            while read -r rpath; do
+                count=$(otool -l "$file" | awk '/cmd LC_RPATH/ { getline; getline; print $2 }' | grep -cxF "$rpath")
+                while [ "$count" -gt 1 ]; do
+                    install_name_tool -delete_rpath "$rpath" "$file" 2>/dev/null
+                    count=$((count - 1))
+                done
+            done
+    done
 fi
 
 if [ "$identity" = "-" ]; then

@@ -83,7 +83,6 @@ pub struct SettingsWindow {
     click_to_pause: Retained<NSButton>,
     auto_update: Retained<NSButton>,
     audio_languages: Retained<NSTextField>,
-    sub_languages: Retained<NSTextField>,
     sub_font: Retained<NSPopUpButton>,
     sub_size: Retained<NSSlider>,
     sub_color: Retained<NSColorWell>,
@@ -305,8 +304,6 @@ impl SettingsWindow {
         general.y += 16.0;
 
         let mut subs = Form::new(mtm, target);
-        let sub_languages = subs.text(tr(T::SubtitleLanguages), &s.sub_languages, "en,es");
-        subs.note(tr(T::LanguagesHint));
         let font_index = SUB_FONTS.iter().position(|f| *f == s.sub_font).unwrap_or(0);
         let sub_font = subs.popup(tr(T::Font), SUB_FONTS, font_index);
         let sub_size = subs.slider(tr(T::Size), s.sub_size as f64, 24.0, 80.0);
@@ -370,7 +367,6 @@ impl SettingsWindow {
             click_to_pause,
             auto_update,
             audio_languages,
-            sub_languages,
             sub_font,
             sub_size,
             sub_color,
@@ -504,7 +500,6 @@ impl SettingsWindow {
             hdr: on(&self.hdr),
             auto_update: on(&self.auto_update),
             click_to_pause: on(&self.click_to_pause),
-            sub_languages: self.sub_languages.stringValue().to_string().trim().to_owned(),
             audio_languages: self.audio_languages.stringValue().to_string().trim().to_owned(),
             sub_font: SUB_FONTS
                 .get(self.sub_font.indexOfSelectedItem().max(0) as usize)

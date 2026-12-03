@@ -60,6 +60,8 @@
 * **Discord plugin** (off by default). Shows "Watching <show>", the episode,
   time left and the AniList cover on your Discord profile. Turn it on in
   Settings › Extensions › Discord.
+
+  <img src="site/screens/discord.webp" width="407" alt="Discord profile showing Watching Vega: Serial Experiments Lain, Episode 3 of 13, with the cover and time left">
 * **HDR.** PQ and HLG video is shown in EDR on displays that support it, and
   tone-mapped everywhere else.
 * **Settings window** (⌘,): language, quality preset, HDR, subtitle style,
