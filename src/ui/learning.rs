@@ -19,12 +19,14 @@ use super::{ActionKind, Controller};
 use crate::i18n::{tr, trf, T};
 use crate::japanese::dict::{self, Dictionary};
 use crate::japanese::romaji::has_japanese;
+use crate::japanese::romaji::is_kanji;
 use crate::japanese::tokenize::tokenize;
 use crate::mpv::Value;
 use crate::settings::{Settings, TranslateMode};
 use crate::sys::main_async;
 use crate::translate::{self, Outcome};
-use crate::ui::study::{Card, StudyView, WordPopover};
+use crate::ui::study::StudyView;
+use crate::ui::wordcard::{Card, LineTranslation, WordPopover};
 
 pub const PROP_SUB_TEXT: u64 = 100;
 pub const PROP_SECONDARY_TEXT: u64 = 101;
@@ -67,6 +69,8 @@ pub struct Learning {
     popover: Option<WordPopover>,
     /// Token index of the word whose card is open.
     card_index: Option<usize>,
+    /// Tab the last card was left on, so the next one opens there.
+    card_tab: isize,
     resume_on_close: bool,
     /// Text currently drawn in the OSD overlay.
     overlay: Option<String>,
@@ -532,8 +536,21 @@ impl Controller {
         };
         let length = found.as_ref().map(|m| m.length).unwrap_or(token.len);
         self.study_view.select(Some((token.start, length)));
-        let card = Card { surface: token.text.clone(), reading: token.reading.clone(), found, status };
-        let popover = WordPopover::new(self.mtm, self.target(), &card, &line);
+        let mut card =
+            Card { surface: token.text.clone(), reading: token.reading.clone(), found, status, kanji: Vec::new() };
+        if let DictState::Ready(d) = &self.learning.borrow().dict {
+            let mut seen = Vec::new();
+            for c in card.headword().chars().filter(|c| is_kanji(*c)) {
+                if !seen.contains(&c) {
+                    seen.push(c);
+                    if let Some(k) = d.kanji.get(c) {
+                        card.kanji.push((c, k.clone()));
+                    }
+                }
+            }
+        }
+        let tab = self.learning.borrow().card_tab;
+        let popover = WordPopover::new(self.mtm, self.target(), &card, &line, tab, Vec::new());
 
         let (pause, playing) = (self.settings.borrow().study_pause, !self.state.borrow().paused);
         if pause && playing {
@@ -552,39 +569,56 @@ impl Controller {
 
     fn translate_card_line(&self, line: String) {
         if !translate::available() {
+            self.card_translation(&line, LineTranslation::Unavailable(tr(T::TranslationNeedsMacos).to_owned()));
             return;
         }
         let preferred: Vec<String> = NSLocale::preferredLanguages().iter().map(|l| l.to_string()).collect();
         let target = target_language(&translate::resolve_target(&self.settings.borrow().translate_to, &preferred));
         if target == "ja" {
+            self.card_translation(&line, LineTranslation::Unavailable(tr(T::ChooseTranslationLanguage).to_owned()));
             return;
         }
-        if let Some(p) = self.learning.borrow().popover.as_ref() {
-            p.set_translation(Some("…"));
-        }
+        self.card_translation(&line, LineTranslation::Pending);
         let key = format!("ja>{target}\u{0}{line}");
         let cached = self.learning.borrow().translations.get(&key).map(str::to_owned);
         if let Some(done) = cached {
-            self.card_translation(&line, Some(done));
+            self.card_translation(&line, LineTranslation::Done(done));
             return;
         }
         translate::translate(&line.clone(), "ja", &target, move |outcome| {
             crate::ui::with_controller(|c| {
-                let text = match outcome {
+                let state = match outcome {
                     Outcome::Done(t) => {
                         c.learning.borrow_mut().translations.insert(key.clone(), t.clone());
-                        Some(t)
+                        LineTranslation::Done(t)
                     }
-                    _ => None,
+                    Outcome::NeedsDownload(pair) => {
+                        LineTranslation::Unavailable(trf(T::TranslationDownload, &pair.replace('>', " → ")))
+                    }
+                    Outcome::Unsupported(pair) => {
+                        LineTranslation::Unavailable(trf(T::TranslationUnsupported, &pair.replace('>', " → ")))
+                    }
+                    Outcome::Unavailable => LineTranslation::Unavailable(tr(T::TranslationNeedsMacos).to_owned()),
+                    Outcome::Failed(e) => LineTranslation::Unavailable(e),
                 };
-                c.card_translation(&line, text);
+                c.card_translation(&line, state);
             });
         });
     }
 
-    fn card_translation(&self, line: &str, text: Option<String>) {
+    fn card_translation(&self, line: &str, state: LineTranslation) {
         if let Some(p) = self.learning.borrow().popover.as_ref().filter(|p| p.line == line) {
-            p.set_translation(text.as_deref());
+            p.set_translation(state);
+        }
+    }
+
+    /// The Dictionary / Translation switch on the word card.
+    pub fn study_card_tab(&self) {
+        let mut l = self.learning.borrow_mut();
+        if let Some(p) = l.popover.as_ref() {
+            let tab = p.selected_tab();
+            p.show_tab(tab);
+            l.card_tab = tab;
         }
     }
 

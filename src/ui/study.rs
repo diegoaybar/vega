@@ -5,16 +5,12 @@
 use std::cell::{Cell, RefCell};
 
 use objc2::rc::Retained;
-use objc2::runtime::{AnyClass, AnyObject, Sel};
-use objc2::{define_class, msg_send, sel, AllocAnyThread, ClassType, DefinedClass, MainThreadMarker, MainThreadOnly};
-use objc2_app_kit::{
-    NSBezierPath, NSButton, NSColor, NSCursor, NSEvent, NSFont, NSPopover, NSResponder, NSTextField, NSView,
-    NSViewController,
-};
+use objc2::runtime::{AnyClass, AnyObject};
+use objc2::{define_class, msg_send, AllocAnyThread, ClassType, DefinedClass, MainThreadMarker, MainThreadOnly};
+use objc2_app_kit::{NSBezierPath, NSColor, NSCursor, NSEvent, NSFont, NSResponder, NSView};
 use objc2_foundation::{NSAttributedString, NSPoint, NSRect, NSSize, NSString};
 
-use crate::japanese::dict::{Match, ATTRIBUTION};
-use crate::japanese::romaji::{has_kanji, to_romaji};
+use crate::japanese::romaji::has_kanji;
 use crate::japanese::tokenize::Token;
 use crate::settings::StudyScript;
 use crate::ui::widgets::{rect, system_font, WEIGHT_MEDIUM, WEIGHT_REGULAR, WEIGHT_SEMIBOLD};
@@ -119,7 +115,7 @@ define_class!(
     }
 );
 
-fn font(size: f64, bold: bool) -> Retained<NSFont> {
+pub fn japanese_font(size: f64, bold: bool) -> Retained<NSFont> {
     let name = NSString::from_str(if bold { "HiraginoSans-W6" } else { "HiraginoSans-W3" });
     let custom: Option<Retained<NSFont>> = unsafe { msg_send![NSFont::class(), fontWithName: &*name, size: size] };
     custom.unwrap_or_else(|| system_font(size, if bold { WEIGHT_SEMIBOLD } else { WEIGHT_REGULAR }))
@@ -269,7 +265,7 @@ impl StudyView {
     fn fonts(&self) -> (Retained<NSFont>, Retained<NSFont>, Retained<NSFont>) {
         let size = self.ivars().size.get();
         let romaji = system_font((size * 0.46).max(10.0), WEIGHT_MEDIUM);
-        (font(size, true), font((size * 0.5).max(9.0), true), romaji)
+        (japanese_font(size, true), japanese_font((size * 0.5).max(9.0), true), romaji)
     }
 
     fn row_heights(&self) -> (f64, f64, f64) {
@@ -415,223 +411,5 @@ impl StudyView {
         unsafe {
             let _: () = msg_send![self, showDefinitionForAttributedString: &*text, atPoint: point];
         }
-    }
-}
-
-/// Readable names for the JMdict part-of-speech codes learners meet most.
-fn pos_name(code: &str) -> String {
-    let name = match code {
-        "n" => "noun",
-        "v1" => "ichidan verb",
-        "vk" => "kuru verb",
-        "vs" => "suru noun",
-        "vs-i" | "vs-s" => "suru verb",
-        "vt" => "transitive",
-        "vi" => "intransitive",
-        "adj-i" => "i-adjective",
-        "adj-na" => "na-adjective",
-        "adj-no" => "no-adjective",
-        "adv" => "adverb",
-        "exp" => "expression",
-        "prt" => "particle",
-        "int" => "interjection",
-        "pn" => "pronoun",
-        "ctr" => "counter",
-        "suf" => "suffix",
-        "pref" => "prefix",
-        "conj" => "conjunction",
-        "aux-v" => "auxiliary verb",
-        "cop" => "copula",
-        c if c.starts_with("v5") => "godan verb",
-        c => return c.to_owned(),
-    };
-    name.to_owned()
-}
-
-/// Everything shown on a word card.
-pub struct Card {
-    pub surface: String,
-    pub reading: String,
-    pub found: Option<Match>,
-    pub status: Option<String>,
-}
-
-pub struct WordPopover {
-    pub popover: Retained<NSPopover>,
-    view: Retained<NSView>,
-    body: Retained<NSTextField>,
-    translation: Retained<NSTextField>,
-    buttons: Vec<Retained<NSButton>>,
-    footer: Retained<NSTextField>,
-    /// Headword shown on the card, for Look Up and Copy.
-    pub word: String,
-    /// Line the card belongs to, so a late translation lands in the right card.
-    pub line: String,
-}
-
-const CARD_W: f64 = 340.0;
-const PAD: f64 = 14.0;
-
-fn append(text: &objc2_foundation::NSMutableAttributedString, s: &str, font: &NSFont, color: &NSColor) {
-    let piece = attributed(s, font, color, None);
-    text.appendAttributedString(&piece);
-}
-
-fn card_text(card: &Card) -> Retained<objc2_foundation::NSMutableAttributedString> {
-    let text = objc2_foundation::NSMutableAttributedString::new();
-    let primary = NSColor::labelColor();
-    let secondary = NSColor::secondaryLabelColor();
-    let tertiary = NSColor::tertiaryLabelColor();
-    let accent = NSColor::controlAccentColor();
-    let Some(found) = &card.found else {
-        append(&text, &card.surface, &font(24.0, true), &primary);
-        let romaji = to_romaji(&card.reading);
-        append(&text, &format!("\n{}  ·  {}", card.reading, romaji), &system_font(13.0, WEIGHT_REGULAR), &secondary);
-        if let Some(status) = &card.status {
-            append(&text, &format!("\n\n{status}"), &system_font(13.0, WEIGHT_REGULAR), &tertiary);
-        }
-        return text;
-    };
-    for (i, entry) in found.entries.iter().enumerate() {
-        let head = entry.headword(&found.base).to_owned();
-        let reading = entry.readings.first().cloned().unwrap_or_default();
-        if i == 0 {
-            append(&text, &head, &font(24.0, true), &primary);
-            if entry.common {
-                append(&text, "  common", &system_font(11.0, WEIGHT_SEMIBOLD), &accent);
-            }
-            let mut sub = String::new();
-            if reading != head {
-                sub.push_str(&format!("{reading}  ·  "));
-            }
-            sub.push_str(&to_romaji(&reading));
-            append(&text, &format!("\n{sub}"), &system_font(13.0, WEIGHT_REGULAR), &secondary);
-            if !found.reasons.is_empty() {
-                let reasons: Vec<&str> = found.reasons.iter().rev().copied().collect();
-                let note = format!("\n{} ← {}", found.surface, reasons.join(" · "));
-                append(&text, &note, &system_font(12.0, WEIGHT_MEDIUM), &accent);
-            }
-        } else {
-            let label = if reading != head { format!("\n\n{head}  {reading}") } else { format!("\n\n{head}") };
-            append(&text, &label, &font(15.0, true), &primary);
-        }
-        let limit = if i == 0 { 5 } else { 2 };
-        for (n, sense) in entry.senses.iter().take(limit).enumerate() {
-            append(&text, &format!("\n{}. ", n + 1), &system_font(13.0, WEIGHT_SEMIBOLD), &secondary);
-            if !sense.pos.is_empty() {
-                let pos: Vec<String> = sense.pos.iter().map(|p| pos_name(p)).collect();
-                append(&text, &format!("{}  ", pos.join(", ")), &system_font(11.0, WEIGHT_MEDIUM), &secondary);
-            }
-            append(&text, &sense.glosses, &system_font(13.0, WEIGHT_REGULAR), &primary);
-        }
-    }
-    text
-}
-
-fn wrapping_label(mtm: MainThreadMarker) -> Retained<NSTextField> {
-    let field = NSTextField::wrappingLabelWithString(&NSString::from_str(""), mtm);
-    field.setSelectable(true);
-    field.setPreferredMaxLayoutWidth(CARD_W - PAD * 2.0);
-    field
-}
-
-impl WordPopover {
-    pub fn new(mtm: MainThreadMarker, target: &AnyObject, card: &Card, line: &str) -> Self {
-        let view = NSView::initWithFrame(NSView::alloc(mtm), rect(0.0, 0.0, CARD_W, 100.0));
-        let body = wrapping_label(mtm);
-        let translation = wrapping_label(mtm);
-        translation.setFont(Some(&system_font(12.0, WEIGHT_REGULAR)));
-        translation.setTextColor(Some(&NSColor::secondaryLabelColor()));
-        translation.setHidden(true);
-        let footer = NSTextField::labelWithString(&NSString::from_str(ATTRIBUTION), mtm);
-        footer.setFont(Some(&system_font(10.0, WEIGHT_REGULAR)));
-        footer.setTextColor(Some(&NSColor::tertiaryLabelColor()));
-        let button = |title: &str, action: Sel| -> Retained<NSButton> {
-            let b: Retained<NSButton> = unsafe {
-                msg_send![NSButton::class(), buttonWithTitle: &*NSString::from_str(title), target: target, action: action]
-            };
-            b.setControlSize(objc2_app_kit::NSControlSize::Small);
-            b
-        };
-        let buttons = vec![
-            button(crate::i18n::tr(crate::i18n::T::LookUp), sel!(studyLookUp:)),
-            button(crate::i18n::tr(crate::i18n::T::Copy), sel!(studyCopy:)),
-        ];
-        for v in [&*body, &*translation, &*footer] {
-            view.addSubview(v);
-        }
-        for b in &buttons {
-            view.addSubview(b);
-        }
-        let controller = NSViewController::new(mtm);
-        controller.setView(&view);
-        let popover = NSPopover::new(mtm);
-        popover.setContentViewController(Some(&controller));
-        popover.setBehavior(objc2_app_kit::NSPopoverBehavior::Transient);
-        popover.setAnimates(true);
-        unsafe {
-            let _: () = msg_send![&*popover, setDelegate: target];
-        }
-        let word = card
-            .found
-            .as_ref()
-            .and_then(|m| m.entries.first().map(|e| e.headword(&m.base).to_owned()))
-            .unwrap_or_else(|| card.surface.clone());
-        let this = WordPopover { popover, view, body, translation, buttons, footer, word, line: line.to_owned() };
-        this.set_card(card);
-        this
-    }
-
-    pub fn set_card(&self, card: &Card) {
-        self.body.setAttributedStringValue(&card_text(card));
-        self.relayout();
-    }
-
-    pub fn set_translation(&self, text: Option<&str>) {
-        match text {
-            Some(t) => {
-                self.translation.setStringValue(&NSString::from_str(t));
-                self.translation.setHidden(false);
-            }
-            None => self.translation.setHidden(true),
-        }
-        self.relayout();
-    }
-
-    fn relayout(&self) {
-        let inner = CARD_W - PAD * 2.0;
-        let fit = |f: &NSTextField| f.fittingSize().height.ceil();
-        let body_h = fit(&self.body);
-        let tr_h = if self.translation.isHidden() { 0.0 } else { fit(&self.translation) };
-        let button_h = 24.0;
-        let footer_h = 14.0;
-        let mut height = PAD + body_h + 10.0;
-        if tr_h > 0.0 {
-            height += tr_h + 10.0;
-        }
-        height += button_h + 8.0 + footer_h + PAD;
-        // NSView is not flipped: lay out from the bottom up.
-        let mut y = PAD;
-        self.footer.setFrame(rect(PAD, y, inner, footer_h));
-        y += footer_h + 8.0;
-        let mut x = PAD - 6.0;
-        for b in &self.buttons {
-            b.sizeToFit();
-            let w = b.frame().size.width;
-            b.setFrame(rect(x, y, w, button_h));
-            x += w + 4.0;
-        }
-        y += button_h + 10.0;
-        if tr_h > 0.0 {
-            self.translation.setFrame(rect(PAD, y, inner, tr_h));
-            y += tr_h + 10.0;
-        }
-        self.body.setFrame(rect(PAD, y, inner, body_h));
-        self.view.setFrameSize(NSSize::new(CARD_W, height));
-        self.popover.setContentSize(NSSize::new(CARD_W, height));
-    }
-
-    pub fn show(&self, anchor: NSRect, view: &NSView) {
-        self.popover.showRelativeToRect_ofView_preferredEdge(anchor, view, objc2_foundation::NSRectEdge::MinY);
     }
 }

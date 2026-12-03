@@ -7,6 +7,7 @@ mod plugins;
 mod settings_window;
 mod study;
 mod widgets;
+mod wordcard;
 
 use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::Rc;

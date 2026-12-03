@@ -96,6 +96,11 @@ define_class!(
             with_controller(|c| c.study_look_up());
         }
 
+        #[unsafe(method(studyCardTab:))]
+        fn study_card_tab(&self, _sender: Option<&AnyObject>) {
+            with_controller(|c| c.study_card_tab());
+        }
+
         #[unsafe(method(studyCopy:))]
         fn study_copy(&self, _sender: Option<&AnyObject>) {
             with_controller(|c| c.study_copy());

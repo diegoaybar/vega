@@ -8,11 +8,14 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use super::deinflect::{deinflect, pos_class};
+pub use super::kanji::Kanjidic;
 use super::romaji::to_hiragana;
 
 pub const SOURCE_URL: &str = "https://www.edrdg.org/pub/Nihongo/JMdict_e.gz";
 pub const ATTRIBUTION: &str = "JMdict © EDRDG, CC BY-SA 4.0";
-const FILE_NAME: &str = "jmdict-v1.tsv";
+const FILE_NAME: &str = "jmdict-v2.tsv";
+/// Older conversions, removed once the current one is in place.
+const OLD_FILES: &[&str] = &["jmdict-v1.tsv"];
 const MAX_LOOKUP_CHARS: usize = 16;
 const MAX_ENTRIES: usize = 4;
 
@@ -28,6 +31,8 @@ pub struct Entry {
     pub readings: Vec<String>,
     pub common: bool,
     pub senses: Vec<Sense>,
+    /// Approximate frequency rank from JMdict's `nfXX` tags (nf01 = top 500 words).
+    pub rank: Option<u32>,
 }
 
 impl Entry {
@@ -48,7 +53,8 @@ impl Entry {
                 })
             })
             .collect();
-        Some(Entry { kanji, readings, common, senses })
+        let rank = cols.next().and_then(|n| n.parse::<u32>().ok()).filter(|n| *n > 0).map(|n| n * 500);
+        Some(Entry { kanji, readings, common, senses, rank })
     }
 
     fn classes(&self) -> u16 {
@@ -82,6 +88,8 @@ pub struct Dictionary {
     text: String,
     lines: Vec<(u32, u32)>,
     index: Vec<(Box<str>, u32)>,
+    /// KANJIDIC2 data, for the kanji breakdown (empty if it isn't installed).
+    pub kanji: Kanjidic,
 }
 
 impl Dictionary {
@@ -90,11 +98,16 @@ impl Dictionary {
     }
 
     pub fn is_installed(data_dir: &Path) -> bool {
-        Self::path(data_dir).is_file()
+        Self::path(data_dir).is_file() && Kanjidic::path(data_dir).is_file()
     }
 
     pub fn load(data_dir: &Path) -> io::Result<Self> {
-        Ok(Self::from_tsv(fs::read_to_string(Self::path(data_dir))?))
+        let mut dict = Self::from_tsv(fs::read_to_string(Self::path(data_dir))?);
+        match fs::read_to_string(Kanjidic::path(data_dir)) {
+            Ok(text) => dict.kanji = Kanjidic::from_tsv(&text),
+            Err(e) => eprintln!("vega: kanji data unavailable: {e}"),
+        }
+        Ok(dict)
     }
 
     pub fn from_tsv(text: String) -> Self {
@@ -114,7 +127,7 @@ impl Dictionary {
         }
         index.sort_unstable();
         index.dedup();
-        Dictionary { text, lines, index }
+        Dictionary { text, lines, index, kanji: Kanjidic::default() }
     }
 
     fn line(&self, id: u32) -> &str {
@@ -181,16 +194,43 @@ impl Dictionary {
     }
 }
 
-/// Downloads JMdict and writes the compact file. Blocking; run off the main thread.
+/// Downloads JMdict and KANJIDIC2 (whichever is missing) and writes the compact
+/// files. Blocking; run off the main thread.
 pub fn install(data_dir: &Path) -> Result<(), String> {
     let target = Dictionary::path(data_dir);
+    if !target.is_file() {
+        fetch_converted(SOURCE_URL, &target, 1000, |r, out| convert(r, out))?;
+        let dir = target.parent().ok_or("bad path")?;
+        for old in OLD_FILES {
+            let _ = fs::remove_file(dir.join(old));
+        }
+    }
+    let kanji = Kanjidic::path(data_dir);
+    if !kanji.is_file() {
+        // The kanji breakdown is a nicety: without it words still look up.
+        if let Err(e) = fetch_converted(super::kanji::SOURCE_URL, &kanji, 1000, |r, out| super::kanji::convert(r, out))
+        {
+            eprintln!("vega: could not install kanji data: {e}");
+        }
+    }
+    Ok(())
+}
+
+/// Downloads a gzipped EDRDG file and converts it into `target`.
+pub(super) fn fetch_converted(
+    url: &str,
+    target: &Path,
+    min_entries: usize,
+    convert: impl FnOnce(BufReader<std::process::ChildStdout>, &Path) -> io::Result<usize>,
+) -> Result<(), String> {
     let dir = target.parent().ok_or("bad path")?;
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    let gz = dir.join("JMdict_e.gz.part");
+    let name = target.file_name().and_then(|n| n.to_str()).unwrap_or("download");
+    let gz = dir.join(format!("{name}.gz.part"));
     let status = Command::new("/usr/bin/curl")
         .args(["-fsSL", "--retry", "2", "-o"])
         .arg(&gz)
-        .arg(SOURCE_URL)
+        .arg(url)
         .status()
         .map_err(|e| e.to_string())?;
     if !status.success() {
@@ -200,19 +240,19 @@ pub fn install(data_dir: &Path) -> Result<(), String> {
     let mut child =
         Command::new("/usr/bin/gunzip").arg("-c").arg(&gz).stdout(Stdio::piped()).spawn().map_err(|e| e.to_string())?;
     let stdout = child.stdout.take().ok_or("gunzip produced no output")?;
-    let part = dir.join(format!("{FILE_NAME}.part"));
+    let part = dir.join(format!("{name}.part"));
     let written = convert(BufReader::new(stdout), &part);
     let unpacked = child.wait().map_err(|e| e.to_string())?;
     let _ = fs::remove_file(&gz);
     let count = written.map_err(|e| e.to_string())?;
-    if !unpacked.success() || count < 1000 {
+    if !unpacked.success() || count < min_entries {
         let _ = fs::remove_file(&part);
         return Err("the dictionary download was incomplete".into());
     }
-    fs::rename(&part, &target).map_err(|e| e.to_string())
+    fs::rename(&part, target).map_err(|e| e.to_string())
 }
 
-fn tag_text<'a>(line: &'a str, tag: &str) -> Option<&'a str> {
+pub(super) fn tag_text<'a>(line: &'a str, tag: &str) -> Option<&'a str> {
     let open = format!("<{tag}");
     let rest = line.strip_prefix(open.as_str())?;
     let start = rest.find('>')? + 1;
@@ -220,7 +260,7 @@ fn tag_text<'a>(line: &'a str, tag: &str) -> Option<&'a str> {
     (start <= end).then(|| &rest[start..end])
 }
 
-fn unescape(s: &str) -> String {
+pub(super) fn unescape(s: &str) -> String {
     s.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&amp;", "&")
 }
 
@@ -229,12 +269,14 @@ fn clean(s: &str) -> String {
 }
 
 /// Converts JMdict XML into one line per entry:
-/// `kanji;… \t readings;… \t C|- \t pos,…\x1egloss; gloss\x1f…`. Returns the entry count.
+/// `kanji;… \t readings;… \t C|- \t pos,…\x1egloss; gloss\x1f… \t nf`, where `nf`
+/// is the best `nfXX` frequency band (0 when unranked). Returns the entry count.
 pub fn convert(reader: impl BufRead, out: &Path) -> io::Result<usize> {
     let mut w = BufWriter::new(fs::File::create(out)?);
     let mut count = 0;
     let (mut kanji, mut readings, mut senses) = (Vec::<String>::new(), Vec::<String>::new(), Vec::<String>::new());
     let mut common = false;
+    let mut nf = 0u32;
     let (mut pos, mut last_pos, mut glosses) = (Vec::<String>::new(), Vec::<String>::new(), Vec::<String>::new());
     for line in reader.lines() {
         let line = line?;
@@ -245,12 +287,16 @@ pub fn convert(reader: impl BufRead, out: &Path) -> io::Result<usize> {
             senses.clear();
             last_pos.clear();
             common = false;
+            nf = 0;
         } else if let Some(k) = tag_text(line, "keb") {
             kanji.push(clean(k));
         } else if let Some(r) = tag_text(line, "reb") {
             readings.push(clean(r));
         } else if let Some(p) = tag_text(line, "ke_pri").or_else(|| tag_text(line, "re_pri")) {
             common |= matches!(p, "news1" | "ichi1" | "spec1" | "spec2" | "gai1");
+            if let Some(band) = p.strip_prefix("nf").and_then(|n| n.parse::<u32>().ok()) {
+                nf = if nf == 0 { band } else { nf.min(band) };
+            }
         } else if line == "<sense>" {
             pos.clear();
             glosses.clear();
@@ -270,11 +316,12 @@ pub fn convert(reader: impl BufRead, out: &Path) -> io::Result<usize> {
         } else if line == "</entry>" && !senses.is_empty() {
             writeln!(
                 w,
-                "{}\t{}\t{}\t{}",
+                "{}\t{}\t{}\t{}\t{}",
                 kanji.join(";"),
                 readings.join(";"),
                 if common { "C" } else { "-" },
-                senses.join("\x1f")
+                senses.join("\x1f"),
+                nf
             )?;
             count += 1;
         }
@@ -293,6 +340,7 @@ mod tests {
 <k_ele>
 <keb>食べる</keb>
 <ke_pri>ichi1</ke_pri>
+<ke_pri>nf03</ke_pri>
 </k_ele>
 <r_ele>
 <reb>たべる</reb>
@@ -352,6 +400,8 @@ mod tests {
         let m = d.lookup("食べる").unwrap();
         let e = &m.entries[0];
         assert!(e.common);
+        assert_eq!(e.rank, Some(1500));
+        assert_eq!(d.lookup("ラーメン").unwrap().entries[0].rank, None);
         assert_eq!(e.senses[1].pos, vec!["v1", "vt"]);
         assert_eq!(e.senses[1].glosses, "to live on (e.g. a salary); to subsist on");
     }
