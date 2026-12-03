@@ -56,6 +56,9 @@
   chapters from AniSkip (so Skip Intro works), and fetches Japanese subtitles
   from [Jimaku](https://jimaku.cc) for the study line. Jimaku needs a free API
   key: **Settings › Extensions › Anime › Get a Free Key…**, then paste it there.
+* **Discord plugin** (off by default). Shows "Watching <show>", the episode,
+  time left and the AniList cover on your Discord profile. Needs a Discord
+  application ID; see [docs/PLUGINS.md](docs/PLUGINS.md#discord-rich-presence).
 * **HDR.** PQ and HLG video is shown in EDR on displays that support it, and
   tone-mapped everywhere else.
 * **Settings window** (⌘,): language, quality preset, HDR, subtitle style,

@@ -125,6 +125,7 @@ query ($search: String) {
     media(search: $search, type: ANIME, sort: SEARCH_MATCH) {
       id idMal episodes format status seasonYear averageScore siteUrl
       title { romaji english native }
+      coverImage { large }
       nextAiringEpisode { episode timeUntilAiring }
     }
   }
@@ -510,7 +511,9 @@ local function identify()
             mal_id = media.idMal,
             title = display_title(media),
             episode = episode,
+            episodes = media.episodes,
             url = media.siteUrl,
+            cover = media.coverImage and media.coverImage.large or nil,
         }))
         announce(media, episode)
         fetch_chapters(state)

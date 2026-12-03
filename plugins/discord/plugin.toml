@@ -1,0 +1,30 @@
+id = "discord"
+name = "Discord"
+version = "1.0"
+author = "Vega"
+description = "Shows what you are watching on your Discord profile (Rich Presence)"
+
+[options.enabled]
+type = "bool"
+label = "Show what I'm watching on Discord"
+help = "Off by default: your Discord friends see the title, episode and time left while it is on."
+default = false
+
+[options.app_id]
+type = "text"
+label = "Discord application ID"
+help = "Create an application named Vega in the Discord Developer Portal and paste its Application ID here. Discord shows the application's name after \"Watching\"."
+link = "https://discord.com/developers/applications"
+link_label = "Open Developer Portal…"
+
+[options.show_title]
+type = "bool"
+label = "Show the title"
+help = "When off, Discord shows \"Watching a video\" without the title, episode or cover."
+default = true
+
+[options.show_cover]
+type = "bool"
+label = "Show the cover art for anime"
+help = "Uses the AniList cover when the Anime plugin recognizes the show."
+default = true
