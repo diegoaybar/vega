@@ -22,7 +22,6 @@ pub struct Settings {
     pub sub_position: u32,
     pub sub_override_ass: bool,
     /// Line external subtitles up with the audio when they load.
-    pub sub_sync: bool,
     pub translate: TranslateMode,
     pub translate_to: String,
     pub study: bool,
@@ -33,10 +32,6 @@ pub struct Settings {
     /// Spoken language to recognize: "auto" (the audio track's) or a code
     /// from `speech::SPEECH_LANGUAGES`.
     pub speech_language: String,
-    /// Read from settings written by Vega 0.2 betas, which kept the Jimaku key
-    /// here. It now belongs to the Anime extension; see `take_legacy_jimaku_key`.
-    /// Never written back.
-    pub legacy_jimaku_key: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -130,7 +125,6 @@ impl Default for Settings {
             sub_bold: true,
             sub_position: 100,
             sub_override_ass: false,
-            sub_sync: true,
             translate: TranslateMode::Off,
             translate_to: "auto".into(),
             study: false,
@@ -138,7 +132,6 @@ impl Default for Settings {
             study_pause: true,
             speech_subs: false,
             speech_language: "auto".into(),
-            legacy_jimaku_key: String::new(),
         }
     }
 }
@@ -216,7 +209,6 @@ impl Settings {
                     s.sub_position = value.parse().map(|v: u32| v.clamp(50, 100)).unwrap_or(s.sub_position)
                 }
                 "sub-override-ass" => s.sub_override_ass = parse_bool(value).unwrap_or(s.sub_override_ass),
-                "sub-sync" => s.sub_sync = parse_bool(value).unwrap_or(s.sub_sync),
                 "translate" => s.translate = TranslateMode::parse(value).unwrap_or(s.translate),
                 "translate-to" if !value.is_empty() => s.translate_to = value.to_owned(),
                 "study" => s.study = parse_bool(value).unwrap_or(s.study),
@@ -224,7 +216,6 @@ impl Settings {
                 "study-pause" => s.study_pause = parse_bool(value).unwrap_or(s.study_pause),
                 "speech-subtitles" => s.speech_subs = parse_bool(value).unwrap_or(s.speech_subs),
                 "speech-language" if !value.is_empty() => s.speech_language = value.to_owned(),
-                "jimaku-key" => s.legacy_jimaku_key = value.chars().filter(|c| c.is_ascii_graphic()).collect(),
                 _ => {}
             }
         }
@@ -236,7 +227,7 @@ impl Settings {
             "# Written by Vega's Settings window. mpv.conf and command-line options override these.\n\
              language={}\nquality={}\nhdr={}\nauto-update={}\nclick-to-pause={}\n\
              sub-languages={}\naudio-languages={}\nsub-font={}\nsub-size={}\nsub-color={}\n\
-             sub-outline={}\nsub-background={}\nsub-bold={}\nsub-position={}\nsub-override-ass={}\nsub-sync={}\n\
+             sub-outline={}\nsub-background={}\nsub-bold={}\nsub-position={}\nsub-override-ass={}\n\
              translate={}\ntranslate-to={}\nstudy={}\nstudy-script={}\nstudy-pause={}\n\
              speech-subtitles={}\nspeech-language={}\n",
             self.language,
@@ -254,7 +245,6 @@ impl Settings {
             yes_no(self.sub_bold),
             self.sub_position,
             yes_no(self.sub_override_ass),
-            yes_no(self.sub_sync),
             self.translate.key(),
             self.translate_to,
             yes_no(self.study),
@@ -318,19 +308,11 @@ mod tests {
             study: true,
             study_script: StudyScript::Romaji,
             study_pause: false,
-            sub_sync: false,
             speech_subs: true,
             speech_language: "ja".into(),
             ..Default::default()
         };
         assert_eq!(Settings::parse(&s.serialize()), s);
-    }
-
-    #[test]
-    fn legacy_jimaku_key_is_read_not_written() {
-        let s = Settings::parse("study=yes\njimaku-key=abc 123\n");
-        assert_eq!(s.legacy_jimaku_key, "abc123");
-        assert!(!s.serialize().contains("jimaku"));
     }
 
     #[test]

@@ -139,7 +139,7 @@
           <ul class="ticks">
             <li><b>Show, episode and AniList score</b> in the title pill, with no setup.</li>
             <li><b>Skip Intro and Skip Credits</b> from AniSkip, even without ani-cli’s <code>--skip</code>.</li>
-            <li><b>Japanese subtitles from Jimaku</b> when the study line is on.</li>
+            <li><b>Subtitles from speech</b> when a show has none in your language.</li>
           </ul>
         </div>
         <div class="row__media"><img src="screens/anilist-info.webp" width="2000" height="1199" loading="lazy" decoding="async" alt="Vega playing Chobits episode 2, with Chobits, episode 2 of 26 and a 71% AniList score in the title pill"></div>
@@ -187,7 +187,7 @@
         <div class="hood__core"><img src="icon-512.png" alt="" width="76" height="76"><b>Vega</b><small>Rust · AppKit</small></div>
         <div class="hood__col">
           <div class="node"><i></i><div><b>AniList + AniSkip</b><small>show info and chapters</small></div></div>
-          <div class="node"><i></i><div><b>Jimaku + JMdict</b><small>Japanese subtitles and dictionary</small></div></div>
+          <div class="node"><i></i><div><b>JMdict</b><small>Japanese dictionary</small></div></div>
           <div class="node"><i></i><div><b>Apple Translation</b><small>on-device, macOS 26</small></div></div>
         </div>
       </div>
@@ -245,7 +245,7 @@
         <details><summary>Which Macs does it run on?<i class="fi fi-rr-angle-small-down" aria-hidden="true"></i></summary><div><p>Macs with Apple silicon on macOS 14 Sonoma or later. Translated subtitles need macOS 26, and Liquid Glass controls appear on macOS 26 (earlier versions get frosted blur).</p></div></details>
         <details><summary>Why does macOS say it can’t check Vega for malware?<i class="fi fi-rr-angle-small-down" aria-hidden="true"></i></summary><div><p>The beta isn’t notarised by Apple yet. Open it once, then go to System Settings › Privacy &amp; Security and click <b>Open Anyway</b>. You only do this once; updates install without it.</p></div></details>
         <details><summary>Can I use my mpv config and scripts?<i class="fi fi-rr-angle-small-down" aria-hidden="true"></i></summary><div><p>Yes. Vega reads <code>~/.config/vega/mpv.conf</code>, <code>input.conf</code> and any Lua or JavaScript scripts, and exposes mpv’s JSON IPC socket. See the <a href="https://github.com/diegoaybar/vega/blob/main/docs/PLUGINS.md">plugin guide</a>.</p></div></details>
-        <details><summary>How do Japanese subtitles work?<i class="fi fi-rr-angle-small-down" aria-hidden="true"></i></summary><div><p>Load any Japanese subtitle file, or let the anime plugin download one from Jimaku. Jimaku needs a free key: Settings › Extensions › Anime › <b>Get a Free Key…</b>, then paste it. Vega checks the key on the spot.</p></div></details>
+        <details><summary>How do Japanese subtitles work?<i class="fi fi-rr-angle-small-down" aria-hidden="true"></i></summary><div><p>The study line uses any Japanese subtitle track: one in the file, one you load, or one Vega generates from the audio on your Mac (Settings › Subtitles › <b>Generate subtitles from speech</b>, set to Japanese; macOS 26).</p></div></details>
         <details><summary>How do I know I’m on the latest version?<i class="fi fi-rr-angle-small-down" aria-hidden="true"></i></summary><div><p>Settings › General shows the installed version, the newest release and when that was last checked. <b>Vega › Check for Updates…</b> checks right away.</p></div></details>
       </div>
     </div>
@@ -261,7 +261,7 @@
         <div><h4>Project</h4><ul><li><a href="https://github.com/diegoaybar/vega"><i class="fi fi-brands-github" aria-hidden="true"></i> GitHub</a></li><li><a href="https://github.com/diegoaybar/vega/blob/main/docs/PLUGINS.md">Plugin guide</a></li><li><a href="https://github.com/diegoaybar/vega/issues/new/choose">Report a bug</a></li></ul></div>
       </div>
     </div>
-    <div class="footer__legal"><span>© <span data-year>2026</span> Vega contributors · GPL-3.0</span><span>Vega links libmpv. Anime data from AniList, AniSkip and Jimaku.</span></div>
+    <div class="footer__legal"><span>© <span data-year>2026</span> Vega contributors · GPL-3.0</span><span>Vega links libmpv. Anime data from AniList and AniSkip.</span></div>
   </div>
 </footer>
 </body>

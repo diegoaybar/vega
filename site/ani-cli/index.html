@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Vega for ani-cli: the best anime player for ani-cli on Mac (IINA alternative)</title>
-<meta name="description" content="Use Vega as the ani-cli player on macOS. ani-cli --skip works (it is mpv-only and ignored with IINA), Skip Intro from AniSkip, Japanese subtitles from Jimaku, furigana, translation and hardware decoding. Free and open source.">
-<meta name="keywords" content="ani-cli mac, ani-cli player, ani-cli iina, ani-cli skip intro, iina alternative, anime player mac, ani-skip, jimaku, furigana subtitles, mpv mac">
+<meta name="description" content="Use Vega as the ani-cli player on macOS. ani-cli --skip works (it is mpv-only and ignored with IINA), Skip Intro from AniSkip, subtitles from speech, furigana, translation and hardware decoding. Free and open source.">
+<meta name="keywords" content="ani-cli mac, ani-cli player, ani-cli iina, ani-cli skip intro, iina alternative, anime player mac, ani-skip, furigana subtitles, mpv mac">
 <meta name="author" content="Diego Aybar">
 <meta name="robots" content="index, follow, max-image-preview:large">
 <link rel="canonical" href="https://diegoaybar.github.io/vega/ani-cli/">
@@ -14,7 +14,7 @@
 <meta property="og:locale" content="en_US">
 <meta property="og:url" content="https://diegoaybar.github.io/vega/ani-cli/">
 <meta property="og:title" content="Vega × ani-cli: the anime player ani-cli deserves on macOS">
-<meta property="og:description" content="One command to set up. --skip works, Skip Intro from AniSkip, Japanese subtitles from Jimaku, furigana and on-device translation. Free and open source.">
+<meta property="og:description" content="One command to set up. --skip works, Skip Intro from AniSkip, subtitles from speech, furigana and on-device translation. Free and open source.">
 <meta property="og:image" content="https://diegoaybar.github.io/vega/ani-cli/share.jpg">
 <meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="1200">
@@ -22,7 +22,7 @@
 <meta property="og:image:alt" content="The Vega app icon next to the words: Vega × ani-cli, the anime player ani-cli deserves on macOS">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Vega × ani-cli: the anime player ani-cli deserves on macOS">
-<meta name="twitter:description" content="--skip works, Skip Intro from AniSkip, Japanese subtitles from Jimaku, furigana and translation. Free.">
+<meta name="twitter:description" content="--skip works, Skip Intro from AniSkip, subtitles from speech, furigana and translation. Free.">
 <meta name="twitter:image" content="https://diegoaybar.github.io/vega/ani-cli/share.jpg">
 <meta name="twitter:image:alt" content="The Vega app icon next to the words: Vega × ani-cli">
 <link rel="icon" href="../favicon-32.png" type="image/png" sizes="32x32">
@@ -129,7 +129,7 @@
         <article class="card reveal"><span class="tile"><i class="fi fi-rr-forward-fast" aria-hidden="true"></i></span><h3><code>--skip</code> works</h3><p>ani-cli documents <code>--skip</code> as “mpv only”, and its IINA command line leaves the ani-skip options out. Vega is called through an mpv shim, so it works.</p></article>
         <article class="card reveal"><span class="tile"><i class="fi fi-rr-play-alt" aria-hidden="true"></i></span><h3>Skip Intro without ani-skip</h3><p>Vega finds the show on AniList and adds opening and ending chapters from AniSkip. A Skip Intro button appears with the controls, and you choose when to press it.</p></article>
         <article class="card reveal"><span class="tile"><i class="fi fi-rr-star" aria-hidden="true"></i></span><h3>Knows the show</h3><p>The episode title ani-cli passes becomes the show, the episode number out of the total and the AniList score, right in the title pill.</p></article>
-        <article class="card reveal"><span class="tile"><i class="fi fi-rr-subtitles" aria-hidden="true"></i></span><h3>Japanese subtitles from Jimaku</h3><p>With a free Jimaku key, Vega downloads the episode’s Japanese subtitles next to the English ones ani-cli already sends, and checks your key as you paste it.</p></article>
+        <article class="card reveal"><span class="tile"><i class="fi fi-rr-subtitles" aria-hidden="true"></i></span><h3>Japanese subtitles from speech</h3><p>ani-cli sends English subtitles only. Vega can listen to the episode on your Mac and write Japanese ones ahead of playback for the study line (macOS 26).</p></article>
         <article class="card reveal"><span class="tile"><i class="fi fi-rr-graduation-cap" aria-hidden="true"></i></span><h3>Learn while you watch</h3><p>A study line shows the Japanese with furigana or romaji. Click a word for its meaning and conjugation; the episode pauses while you read.</p></article>
         <article class="card reveal"><span class="tile"><i class="fi fi-rr-battery-full" aria-hidden="true"></i></span><h3>Easy on the battery</h3><p>VideoToolbox decoding, no drawing while paused or hidden, and an Efficient preset that renders at the video’s own resolution.</p></article>
       </div>
@@ -181,7 +181,7 @@
             <tr><th scope="row">Opens episodes from ani-cli</th><td class="yes">Through the mpv shim</td><td class="yes">The default</td><td class="yes">Yes</td></tr>
             <tr><th scope="row"><code>ani-cli --skip</code> (ani-skip)</th><td class="yes">Works</td><td class="no">Ignored by ani-cli</td><td class="yes">Works</td></tr>
             <tr><th scope="row">Skip Intro button from AniSkip</th><td class="yes">Built in</td><td class="no">Not built in</td><td class="no">Needs a script</td></tr>
-            <tr><th scope="row">Japanese subtitles from Jimaku</th><td class="yes">Built in</td><td class="no">Not built in</td><td class="no">Needs a script</td></tr>
+            <tr><th scope="row">Subtitles generated from speech</th><td class="yes">Built in</td><td class="no">Not built in</td><td class="no">Needs a script</td></tr>
             <tr><th scope="row">Furigana and dictionary on click</th><td class="yes">Built in</td><td class="no">Not built in</td><td class="no">Needs a script</td></tr>
             <tr><th scope="row">On-device subtitle translation</th><td class="yes">macOS 26</td><td class="no">Not built in</td><td class="no">No</td></tr>
             <tr><th scope="row">Native Mac interface</th><td class="yes">Apple TV-style glass</td><td class="yes">Yes</td><td class="no">Minimal on-screen bar</td></tr>
@@ -209,7 +209,7 @@
           <p>Set your Mac’s DNS to 1.1.1.1 or 8.8.8.8 in System Settings › Wi-Fi › Details › DNS, or use another network.</p>
         </div></details>
         <details><summary>“No sources found for sub!”<i class="fi fi-rr-angle-small-down" aria-hidden="true"></i></summary><div><p>ani-cli couldn’t get a stream for that episode. If it follows a curl error, fix that first. Otherwise update ani-cli with <code>ani-cli -U</code> or <code>brew upgrade ani-cli</code>; providers change often.</p></div></details>
-        <details><summary>The study line says there are no Japanese subtitles<i class="fi fi-rr-angle-small-down" aria-hidden="true"></i></summary><div><p>ani-cli streams come with English subtitles only. Vega gets the Japanese ones from Jimaku, which needs a free key: Settings › Extensions › Anime › <b>Get a Free Key…</b>, sign in at jimaku.cc and paste the key. Vega confirms it works right under the field.</p></div></details>
+        <details><summary>The study line says there are no Japanese subtitles<i class="fi fi-rr-angle-small-down" aria-hidden="true"></i></summary><div><p>ani-cli streams come with English subtitles only. Click <b>Generate from Speech</b> when Vega offers it, or turn on Settings › Subtitles › <b>Generate subtitles from speech</b> with Japanese as the spoken language (macOS 26). Vega writes the Japanese subtitles ahead of playback.</p></div></details>
         <details><summary>ani-cli still opens an old Vega, or IINA<i class="fi fi-rr-angle-small-down" aria-hidden="true"></i></summary><div><p>Check that <code>~/.zshrc</code> has only one <code>ANI_CLI_PLAYER</code> line and it points at <code>~/.local/share/vega/shims/mpv</code>, then open a new terminal. Running <code>vega install-shims</code> again tells you which Vega the shims open and warns if <code>ANI_CLI_PLAYER</code> points elsewhere.</p></div></details>
         <details><summary>Does it work with kari too?<i class="fi fi-rr-angle-small-down" aria-hidden="true"></i></summary><div><p>Yes. Add <code>alias kari='PATH="$HOME/.local/share/vega/shims:$PATH" kari'</code> to <code>~/.zshrc</code>.</p></div></details>
         <details><summary>Can I go back to IINA?<i class="fi fi-rr-angle-small-down" aria-hidden="true"></i></summary><div><p>Remove the <code>ANI_CLI_PLAYER</code> line. Vega doesn’t change ani-cli or IINA.</p></div></details>

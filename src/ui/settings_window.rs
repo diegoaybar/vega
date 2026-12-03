@@ -74,13 +74,6 @@ pub struct ExtensionValues {
     pub options: Vec<(String, String)>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum Tone {
-    Good,
-    Bad,
-    Neutral,
-}
-
 pub struct SettingsWindow {
     window: Retained<NSWindow>,
     tabs: Retained<NSTabView>,
@@ -99,7 +92,6 @@ pub struct SettingsWindow {
     sub_bold: Retained<NSButton>,
     sub_position: Retained<NSSlider>,
     sub_override: Retained<NSButton>,
-    sub_sync: Retained<NSButton>,
     translate: Retained<NSPopUpButton>,
     translate_to: Retained<NSPopUpButton>,
     study: Retained<NSButton>,
@@ -110,7 +102,6 @@ pub struct SettingsWindow {
     speech_status: Retained<NSTextField>,
     restart_note: Retained<NSTextField>,
     update_status: Retained<NSTextField>,
-    jimaku_status: Option<Retained<NSTextField>>,
     extension_popup: Option<Retained<NSPopUpButton>>,
     extensions: Vec<ExtensionPage>,
     /// Pages opened by the option link buttons, indexed by the button's tag.
@@ -329,7 +320,6 @@ impl SettingsWindow {
         let sub_bold = subs.checkbox(tr(T::Bold), s.sub_bold);
         let sub_background = subs.checkbox(tr(T::BackgroundBox), s.sub_background);
         let sub_override = subs.checkbox(tr(T::OverrideAss), s.sub_override_ass);
-        let sub_sync = subs.checkbox(tr(T::SyncAutomatically), s.sub_sync);
 
         subs.y += 8.0;
         let translate_items = [tr(T::TranslateOff), tr(T::TranslateReplace), tr(T::TranslateBoth)];
@@ -358,13 +348,10 @@ impl SettingsWindow {
         let study_script = learn.popup(tr(T::StudyScript), &script_items, script_index);
         let study_pause = learn.checkbox(tr(T::PauseOnLookup), s.study_pause);
         learn.y += 8.0;
-        learn.paragraph(tr(T::JimakuInExtensions), 3);
-        learn.button(tr(T::OpenAnimeExtension), sel!(openAnimeExtension:), 200.0);
+        learn.paragraph(tr(T::StudySources), 5);
 
         let mut links = Vec::new();
-        let mut jimaku_status = None;
-        let (ext_view, extension_popup, extensions) =
-            extensions_tab(mtm, target, plugins, &values, &mut links, &mut jimaku_status);
+        let (ext_view, extension_popup, extensions) = extensions_tab(mtm, target, plugins, &values, &mut links);
 
         let tabs = NSTabView::initWithFrame(NSTabView::alloc(mtm), rect(0.0, 0.0, WIDTH, HEIGHT));
         tab(&tabs, tr(T::General), &general.view);
@@ -392,7 +379,6 @@ impl SettingsWindow {
             sub_bold,
             sub_position,
             sub_override,
-            sub_sync,
             translate,
             translate_to,
             study,
@@ -403,7 +389,6 @@ impl SettingsWindow {
             speech_status,
             restart_note,
             update_status,
-            jimaku_status,
             extension_popup,
             extensions,
             links,
@@ -416,7 +401,6 @@ impl SettingsWindow {
         let translate = TranslateMode::ALL.iter().position(|m| *m == s.translate).unwrap_or(0);
         self.translate.selectItemAtIndex(translate as isize);
         self.study.setState(s.study.into());
-        self.sub_sync.setState(s.sub_sync.into());
         self.speech_subs.setState(s.speech_subs.into());
     }
 
@@ -426,18 +410,6 @@ impl SettingsWindow {
 
     pub fn set_update_status(&self, text: &str) {
         self.update_status.setStringValue(&NSString::from_str(text));
-    }
-
-    /// Shows the result of checking the Jimaku key; `ok` colours it green, `bad` red.
-    pub fn set_jimaku_status(&self, text: &str, tone: Tone) {
-        let Some(status) = &self.jimaku_status else { return };
-        status.setStringValue(&NSString::from_str(text));
-        let color = match tone {
-            Tone::Good => NSColor::systemGreenColor(),
-            Tone::Bad => NSColor::systemRedColor(),
-            Tone::Neutral => NSColor::secondaryLabelColor(),
-        };
-        status.setTextColor(Some(&color));
     }
 
     pub fn select_tab(&self, tab: &SettingsTab) {
@@ -545,7 +517,6 @@ impl SettingsWindow {
             sub_bold: on(&self.sub_bold),
             sub_position: self.sub_position.doubleValue().round() as u32,
             sub_override_ass: on(&self.sub_override),
-            sub_sync: on(&self.sub_sync),
             translate: TranslateMode::ALL
                 .get(self.translate.indexOfSelectedItem().max(0) as usize)
                 .copied()
@@ -570,7 +541,6 @@ impl SettingsWindow {
                     SPEECH_LANGUAGES.get(i as usize - 1).map(|(c, _)| (*c).to_owned()).unwrap_or_else(|| "auto".into())
                 }
             },
-            legacy_jimaku_key: String::new(),
         }
     }
 }
@@ -584,7 +554,6 @@ fn extensions_tab(
     plugins: &[Plugin],
     values: &impl Fn(&Plugin, &str) -> Option<String>,
     links: &mut Vec<String>,
-    jimaku_status: &mut Option<Retained<NSTextField>>,
 ) -> (Retained<PassView>, Option<Retained<NSPopUpButton>>, Vec<ExtensionPage>) {
     let mut head = Form::with_action(mtm, target, sel!(extensionSelected:));
     head.y = 20.0;
@@ -637,13 +606,6 @@ fn extensions_tab(
                 OptionKind::Secret => OptionControl::Text(form.secret(&o.label, &value)),
                 OptionKind::Text => OptionControl::Text(form.text(&o.label, &value, &o.default)),
             };
-            if o.validate == "jimaku" {
-                let status = form.note("");
-                // The verdict can wrap to two lines.
-                status.setFrame(rect(CONTROL_X, form.y - 32.0, 300.0, 32.0));
-                form.y += 10.0;
-                *jimaku_status = Some(status);
-            }
             if !o.help.is_empty() {
                 let lines = (o.help.chars().count() / 52 + 1).min(3);
                 form.paragraph(&o.help, lines);

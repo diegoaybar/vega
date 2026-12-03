@@ -288,12 +288,6 @@ define_class!(
             with_controller(|c| c.open_extension_link(tag));
         }
 
-        #[unsafe(method(openAnimeExtension:))]
-        fn open_anime_extension(&self, _sender: Option<&AnyObject>) {
-            with_controller(|c| {
-                c.show_settings_tab(crate::ui::settings_window::SettingsTab::Extensions("anime".into()))
-            });
-        }
 
         #[unsafe(method(openPluginsFolder:))]
         fn open_plugins_folder(&self, _sender: Option<&AnyObject>) {

@@ -10,7 +10,7 @@
 --
 -- Options (Settings › Extensions › Discord, saved in ~/.config/vega/script-opts/discord.conf):
 --   enabled=no         opt in: friends can see what you watch
---   app_id=            Discord application id (see docs/PLUGINS.md)
+--   app_id=            your own Discord application id (optional; Vega's is built in)
 --   show_title=yes     no: "Watching a video" without the title or cover
 --   show_cover=yes     AniList cover art for recognized anime
 
@@ -18,10 +18,9 @@ local mp = require "mp"
 local utils = require "mp.utils"
 local options = require "mp.options"
 
--- Vega has no registered Discord application yet. Once one exists, put its
--- Application ID here so users don't need their own; until then the plugin
--- does nothing without an app_id in its settings.
-local DEFAULT_APP_ID = ""
+-- Vega's own Discord application (its name, "Vega", is what Discord shows
+-- after "Watching"). The app_id option overrides it.
+local DEFAULT_APP_ID = "1577915762239086602"
 
 -- Art asset key looked up in the Discord application's Rich Presence assets,
 -- shown when there is no cover. Optional: without it Discord shows no image.

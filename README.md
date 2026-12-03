@@ -48,17 +48,18 @@
 * **Translated subtitles.** Apple's on-device Translation (macOS 26+) can
   replace the subtitle or show the translation under the original. Nothing
   leaves the Mac.
-* **Learn Japanese.** With a Japanese track loaded, a clickable line with
-  furigana and romaji sits above the normal subtitles. Click a word for its
-  JMdict meanings, conjugation and a translation of the line; playback pauses
-  while the card is open.
-* **Anime plugin.** Recognises the series on AniList, adds Opening/Ending
-  chapters from AniSkip (so Skip Intro works), and fetches Japanese subtitles
-  from [Jimaku](https://jimaku.cc) for the study line. Jimaku needs a free API
-  key: **Settings › Extensions › Anime › Get a Free Key…**, then paste it there.
+* **Subtitles from speech.** When a video has no subtitles in the language
+  you want, Vega listens on this Mac (macOS 26) and writes them ahead of
+  playback.
+* **Learn Japanese.** With a Japanese track (embedded, loaded or generated
+  from speech), a clickable line with furigana and romaji sits above the
+  normal subtitles. Click a word for its JMdict meanings, conjugation and a
+  translation of the line; playback pauses while the card is open.
+* **Anime plugin.** Recognises the series on AniList and adds Opening/Ending
+  chapters from AniSkip, so Skip Intro works.
 * **Discord plugin** (off by default). Shows "Watching <show>", the episode,
-  time left and the AniList cover on your Discord profile. Needs a Discord
-  application ID; see [docs/PLUGINS.md](docs/PLUGINS.md#discord-rich-presence).
+  time left and the AniList cover on your Discord profile. Turn it on in
+  Settings › Extensions › Discord.
 * **HDR.** PQ and HLG video is shown in EDR on displays that support it, and
   tone-mapped everywhere else.
 * **Settings window** (⌘,): language, quality preset, HDR, subtitle style,
@@ -185,4 +186,4 @@ GPL-3.0-or-later. Vega links libmpv and takes ideas from IINA.
 The Japanese dictionary is [JMdict](https://www.edrdg.org/jmdict/j_jmdict.html)
 by the Electronic Dictionary Research and Development Group (CC BY-SA 4.0),
 downloaded on first use. Anime data comes from [AniList](https://anilist.co),
-[AniSkip](https://aniskip.com) and [Jimaku](https://jimaku.cc).
+[AniSkip](https://aniskip.com).

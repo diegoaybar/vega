@@ -1,16 +1,8 @@
 id = "anime"
 name = "Anime"
-version = "1.0"
+version = "1.1"
 author = "Vega"
-description = "Recognizes anime with AniList, adds Opening/Ending chapters from AniSkip, and downloads Japanese subtitles from Jimaku for the study line"
-
-[options.jimaku_key]
-type = "secret"
-label = "Jimaku API key"
-help = "Downloads Japanese subtitles for the study line. The key is free."
-link = "https://jimaku.cc/account"
-link_label = "Get a Free Key…"
-validate = "jimaku"
+description = "Recognizes anime with AniList and adds Opening/Ending chapters from AniSkip"
 
 [options.chapters]
 type = "bool"

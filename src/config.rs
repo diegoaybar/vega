@@ -290,8 +290,6 @@ pub struct PluginOption {
     /// A web page with a button next to the field, e.g. where to get an API key.
     pub link: String,
     pub link_label: String,
-    /// A check Vega knows how to run on the value (currently only `jimaku`).
-    pub validate: String,
 }
 
 impl PluginOption {
@@ -304,7 +302,6 @@ impl PluginOption {
             default: String::new(),
             link: String::new(),
             link_label: String::new(),
-            validate: String::new(),
         }
     }
 }
@@ -377,7 +374,6 @@ pub fn parse_manifest(text: &str, fallback_id: &str) -> PluginManifest {
                     "default" => o.default = unquote(raw),
                     "link" => o.link = unquote(raw),
                     "link_label" => o.link_label = unquote(raw),
-                    "validate" => o.validate = unquote(raw),
                     _ => {}
                 }
             }
@@ -515,14 +511,14 @@ mod tests {
     #[test]
     fn manifest_options() {
         let m = parse_manifest(
-            "id = \"anime\"\n[options.jimaku_key]\ntype = \"secret\"\nlabel = \"Jimaku API key\"\nlink = \"https://jimaku.cc/account\"\nvalidate = \"jimaku\"\n\n[options.chapters]\ntype = \"bool\"\ndefault = true\n\n[options.mode]\ntype = \"choice\"\nchoices = [\"a\", \"b\"]\ndefault = \"b\"\n[other]\nid = \"ignored\"\n",
+            "id = \"anime\"\n[options.api_key]\ntype = \"secret\"\nlabel = \"API key\"\nlink = \"https://example.com/account\"\n\n[options.chapters]\ntype = \"bool\"\ndefault = true\n\n[options.mode]\ntype = \"choice\"\nchoices = [\"a\", \"b\"]\ndefault = \"b\"\n[other]\nid = \"ignored\"\n",
             "x",
         );
         assert_eq!(m.id, "anime");
         assert_eq!(m.options.len(), 3);
         assert_eq!(m.options[0].kind, OptionKind::Secret);
-        assert_eq!(m.options[0].label, "Jimaku API key");
-        assert_eq!(m.options[0].validate, "jimaku");
+        assert_eq!(m.options[0].label, "API key");
+        assert_eq!(m.options[0].link, "https://example.com/account");
         assert_eq!(m.options[1].kind, OptionKind::Bool);
         assert_eq!(m.options[1].default, "yes");
         assert_eq!(m.options[2].kind, OptionKind::Choice(vec!["a".into(), "b".into()]));
@@ -534,12 +530,12 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("vega-opts-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("script-opts")).unwrap();
-        fs::write(script_opts_path(&dir, "anime"), "# mine\nannounce=no\njimaku_key=old\n").unwrap();
-        write_script_opt(&dir, "anime", "jimaku_key", "new").unwrap();
+        fs::write(script_opts_path(&dir, "anime"), "# mine\nannounce=no\napi_key=old\n").unwrap();
+        write_script_opt(&dir, "anime", "api_key", "new").unwrap();
         write_script_opt(&dir, "anime", "chapters", "yes").unwrap();
         assert_eq!(
             fs::read_to_string(script_opts_path(&dir, "anime")).unwrap(),
-            "# mine\nannounce=no\njimaku_key=new\nchapters=yes\n"
+            "# mine\nannounce=no\napi_key=new\nchapters=yes\n"
         );
         assert_eq!(script_opt(&dir, "anime", "announce").as_deref(), Some("no"));
         assert_eq!(script_opt(&dir, "chapter-skip", "auto"), None);

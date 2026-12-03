@@ -3,7 +3,6 @@ mod config;
 mod discord;
 mod i18n;
 mod japanese;
-mod jimaku;
 #[cfg(target_os = "macos")]
 mod mpv;
 #[cfg(target_os = "macos")]
@@ -11,7 +10,6 @@ mod render;
 mod settings;
 #[cfg(target_os = "macos")]
 mod speech;
-mod subsync;
 mod subtitles;
 #[cfg(target_os = "macos")]
 mod sys;

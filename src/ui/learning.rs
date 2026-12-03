@@ -4,13 +4,10 @@
 //!   through an mpv OSD overlay styled like Vega's subtitles (mpv's own
 //!   rendering of that track is hidden meanwhile).
 //! * The study line reads the Japanese track (usually the secondary subtitle,
-//!   added by the anime plugin from Jimaku), hides mpv's rendering of it, and
+//!   or generated from speech), hides mpv's rendering of it, and
 //!   shows it in a clickable `StudyView` above the regular subtitles.
 
 use std::sync::Arc;
-
-/// The bundled extension that downloads Japanese subtitles from Jimaku.
-pub(super) const ANIME: &str = "anime";
 
 use objc2_app_kit::NSPasteboard;
 use objc2_foundation::{NSLocale, NSString, NSURL};
@@ -468,17 +465,9 @@ impl Controller {
             self.relayout_overlay();
         }
         if next.study && !previous.study && !self.has_japanese_source() {
-            if self.anime_extension_enabled() && self.jimaku_key().is_empty() {
-                // Without a key the anime plugin cannot look anything up, so
-                // offer the one step that fixes it.
-                self.show_toast(tr(T::NeedJimakuKey), 6.0);
-                self.show_action_button(
-                    tr(T::AddJimakuKey),
-                    ActionKind::OpenSettings(crate::ui::settings_window::SettingsTab::Extensions(ANIME.into())),
-                    12.0,
-                );
-            } else {
-                self.show_toast(tr(T::NoJapaneseSubs), 6.0);
+            self.show_toast(tr(T::NoJapaneseSubs), 6.0);
+            if !(next.speech_subs && next.speech_language == "ja") {
+                self.show_action_button(tr(T::GenerateFromSpeech), ActionKind::GenerateJapanese, 12.0);
             }
         }
         self.apply_speech_settings(previous);
@@ -1006,61 +995,6 @@ impl Controller {
         self.command(&["seek", &format!("{target:.3}"), "absolute+exact"]);
     }
 
-    /// The Jimaku key saved for the Anime extension.
-    pub(super) fn jimaku_key(&self) -> String {
-        crate::config::script_opt(&self.paths.config_dir, ANIME, "jimaku_key").unwrap_or_default().trim().to_owned()
-    }
-
-    pub(super) fn anime_extension_enabled(&self) -> bool {
-        self.opts.load_plugins
-            && crate::config::discover_plugins(&self.paths.plugins_dir)
-                .iter()
-                .any(|p| p.enabled && crate::config::script_name(p) == ANIME)
-    }
-
-    /// Asks Jimaku whether `key` works and shows the answer under the key field.
-    pub(super) fn check_jimaku_key(&self, key: &str) {
-        use crate::jimaku::{self, KeyStatus};
-        let status = if key.trim().is_empty() { KeyStatus::Empty } else { KeyStatus::Checking };
-        *self.jimaku_key_status.borrow_mut() = (key.to_owned(), status.clone());
-        self.refresh_jimaku_status();
-        if status != KeyStatus::Checking {
-            return;
-        }
-        let key = key.to_owned();
-        std::thread::spawn(move || {
-            let result = jimaku::check(&key);
-            main_async(move || {
-                crate::ui::with_controller(|c| {
-                    let mut current = c.jimaku_key_status.borrow_mut();
-                    // A newer key was typed while this one was being checked.
-                    if current.0 != key {
-                        return;
-                    }
-                    current.1 = result;
-                    drop(current);
-                    c.refresh_jimaku_status();
-                })
-            });
-        });
-    }
-
-    pub(super) fn refresh_jimaku_status(&self) {
-        use crate::jimaku::KeyStatus;
-        use crate::ui::settings_window::Tone;
-        let status = self.jimaku_key_status.borrow().1.clone();
-        let (text, tone) = match status {
-            KeyStatus::Empty => (String::new(), Tone::Neutral),
-            KeyStatus::Checking => (tr(T::JimakuChecking).to_owned(), Tone::Neutral),
-            KeyStatus::Valid => (tr(T::JimakuValid).to_owned(), Tone::Good),
-            KeyStatus::Rejected => (tr(T::JimakuRejected).to_owned(), Tone::Bad),
-            KeyStatus::Unreachable(why) => (trf(T::JimakuUnreachable, &why), Tone::Neutral),
-        };
-        if let Some(w) = self.settings_window.borrow().as_ref() {
-            w.set_jimaku_status(&text, tone);
-        }
-    }
-
     pub(crate) fn open_url(&self, url: &str) {
         if let Some(url) = NSURL::URLWithString(&NSString::from_str(url)) {
             objc2_app_kit::NSWorkspace::sharedWorkspace().openURL(&url);
@@ -1079,14 +1013,12 @@ impl Controller {
         self.replace_settings(next);
     }
 
-    pub(super) fn toggle_sub_sync(&self) {
+    /// Generates Japanese subtitles from speech for the study line.
+    pub(super) fn generate_japanese(&self) {
         let mut next = self.settings.borrow().clone();
-        next.sub_sync = !next.sub_sync;
-        let on = next.sub_sync;
+        next.speech_subs = true;
+        next.speech_language = "ja".into();
         self.replace_settings(next);
-        if on {
-            self.auto_sync_subtitles();
-        }
     }
 
     pub(super) fn replace_settings(&self, next: Settings) {

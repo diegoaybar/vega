@@ -12,10 +12,8 @@ default = false
 
 [options.app_id]
 type = "text"
-label = "Discord application ID"
-help = "Create an application named Vega in the Discord Developer Portal and paste its Application ID here. Discord shows the application's name after \"Watching\"."
-link = "https://discord.com/developers/applications"
-link_label = "Open Developer Portal…"
+label = "Custom application ID"
+help = "Optional. Leave empty to use Vega's. Discord shows the application's name after \"Watching\"."
 
 [options.show_title]
 type = "bool"

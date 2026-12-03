@@ -43,8 +43,6 @@ use crate::updater::{self, Release};
 mod learning;
 #[path = "speech_subs.rs"]
 mod speech_subs;
-#[path = "subsync.rs"]
-mod subsync;
 
 use crate::ui::study::StudyView;
 use learning::Learning;
@@ -227,6 +225,8 @@ enum ActionKind {
     DownloadUpdate,
     RestartToUpdate,
     OpenSettings(SettingsTab),
+    /// Turns on Japanese subtitles generated from speech.
+    GenerateJapanese,
 }
 
 #[derive(Default)]
@@ -244,8 +244,6 @@ const SUB_DELAY_RESET: isize = 5;
 const SUB_LOAD_FILE: isize = 6;
 const SUB_STUDY: isize = 7;
 const SUB_TRANSLATE: isize = 8;
-const SUB_SYNC_NOW: isize = 9;
-const SUB_SYNC_AUTO: isize = 10;
 const SUB_SPEECH: isize = 11;
 const SUB_TRANSCRIPT: isize = 12;
 
@@ -262,7 +260,6 @@ pub struct Controller {
     ui: Ui,
     study_view: Retained<StudyView>,
     learning: RefCell<Learning>,
-    subsync: RefCell<subsync::SubSync>,
     speech: RefCell<speech_subs::SpeechSubs>,
     plugins_menu: Retained<NSMenu>,
     now_playing: Option<NowPlaying>,
@@ -276,8 +273,6 @@ pub struct Controller {
     settings_window: RefCell<Option<SettingsWindow>>,
     update: RefCell<UpdateState>,
     thumbs: Thumbnailer,
-    /// The last Jimaku key checked and what Jimaku said about it.
-    jimaku_key_status: RefCell<(String, crate::jimaku::KeyStatus)>,
 }
 
 fn low_power_mode() -> bool {
@@ -544,8 +539,7 @@ impl Controller {
         if let Err(e) = paths.ensure_defaults() {
             eprintln!("vega: could not create {}: {e}", paths.config_dir.display());
         }
-        let mut settings = Settings::load(&paths.config_dir);
-        migrate_jimaku_key(&paths, &mut settings);
+        let settings = Settings::load(&paths.config_dir);
         let quality = opts.quality.unwrap_or(if low_power_mode() { Quality::Efficient } else { settings.quality });
 
         let (window, root, video_view, layer) = build_window(mtm, &bridge);
@@ -581,7 +575,6 @@ impl Controller {
             ui,
             study_view,
             learning: RefCell::new(Learning::default()),
-            subsync: RefCell::new(subsync::SubSync::default()),
             speech: RefCell::new(speech_subs::SpeechSubs::default()),
             plugins_menu,
             now_playing,
@@ -601,7 +594,6 @@ impl Controller {
             quality,
             settings_window: RefCell::new(None),
             update: RefCell::new(UpdateState::default()),
-            jimaku_key_status: RefCell::new((String::new(), crate::jimaku::KeyStatus::Empty)),
             thumbs: Thumbnailer::new(quality == Quality::Efficient, thumbnail_landed),
         });
 
@@ -686,7 +678,6 @@ impl Controller {
             Event::StartFile => {
                 self.stop_speech();
                 self.state.borrow_mut().started = true;
-                self.subsync_new_file();
                 self.set_buffering(true);
                 self.thumbs.set_source(None);
                 self.hide_preview();
@@ -746,9 +737,6 @@ impl Controller {
     }
 
     fn property_changed(&self, id: u64, value: Value) {
-        if id == learning::PROP_TRACKS {
-            self.auto_sync_subtitles();
-        }
         if self.learning_property(id, &value) {
             return;
         }
@@ -1861,6 +1849,7 @@ impl Controller {
             Some(ActionKind::DownloadUpdate) => self.download_update(),
             Some(ActionKind::RestartToUpdate) => self.restart_to_update(),
             Some(ActionKind::OpenSettings(tab)) => self.show_settings_tab(tab),
+            Some(ActionKind::GenerateJapanese) => self.generate_japanese(),
             None => {}
         }
     }
@@ -1989,9 +1978,6 @@ impl Controller {
         menu.addItem(&self.menu_item(&format!("    {}", tr(T::ResetDelay)), action, SUB_DELAY_RESET, false));
         menu.addItem(&NSMenuItem::separatorItem(self.mtm));
         menu.addItem(&self.menu_item(tr(T::LoadSubtitle), action, SUB_LOAD_FILE, false));
-        menu.addItem(&self.menu_item(tr(T::SyncNow), action, SUB_SYNC_NOW, false));
-        let auto = self.settings.borrow().sub_sync;
-        menu.addItem(&self.menu_item(tr(T::SyncAutomatically), action, SUB_SYNC_AUTO, auto));
         menu.addItem(&NSMenuItem::separatorItem(self.mtm));
         let (study, translating) = {
             let s = self.settings.borrow();
@@ -2017,8 +2003,6 @@ impl Controller {
             SUB_DELAY_RESET => self.mpv.set_f64("sub-delay", 0.0),
             SUB_STUDY => self.toggle_study(),
             SUB_TRANSLATE => self.toggle_translate(),
-            SUB_SYNC_NOW => self.sync_subtitles_now(),
-            SUB_SYNC_AUTO => self.toggle_sub_sync(),
             SUB_SPEECH => self.toggle_speech(),
             SUB_TRANSCRIPT => self.toggle_transcript(),
             SUB_LOAD_FILE => {
@@ -2053,12 +2037,6 @@ impl Controller {
         if let Some(w) = self.settings_window.borrow().as_ref() {
             w.set_update_status(&self.update_status_text());
             w.show();
-        }
-        let key = self.jimaku_key();
-        if self.jimaku_key_status.borrow().0 != key {
-            self.check_jimaku_key(&key);
-        } else {
-            self.refresh_jimaku_status();
         }
     }
 
@@ -2106,9 +2084,6 @@ impl Controller {
                     continue;
                 }
                 self.command(&["change-list", "script-opts", "append", &format!("{}-{key}={value}", ext.script)]);
-                if ext.script == learning::ANIME && key == "jimaku_key" {
-                    self.check_jimaku_key(&value);
-                }
             }
         }
     }
@@ -2145,9 +2120,6 @@ impl Controller {
             self.update_hdr();
         }
         self.apply_learning_settings(&previous);
-        if next.sub_sync && !previous.sub_sync {
-            self.auto_sync_subtitles();
-        }
     }
 
     pub fn start_update_check(&self) {
@@ -2388,25 +2360,5 @@ mod tests {
         assert_eq!(format_time(147.0), "02:27");
         assert_eq!(format_time(8419.0), "02:20:19");
         assert_eq!(format_time(f64::NAN), "00:00");
-    }
-}
-
-/// Vega 0.2 betas kept the Jimaku key in settings.conf; it now lives with the
-/// Anime extension's own options. Moves it once, without overwriting a key
-/// already set there, and rewrites settings.conf without it.
-fn migrate_jimaku_key(paths: &Paths, settings: &mut Settings) {
-    let key = std::mem::take(&mut settings.legacy_jimaku_key);
-    if key.is_empty() {
-        return;
-    }
-    let anime = learning::ANIME;
-    if crate::config::script_opt(&paths.config_dir, anime, "jimaku_key").is_none_or(|v| v.trim().is_empty()) {
-        if let Err(e) = crate::config::write_script_opt(&paths.config_dir, anime, "jimaku_key", &key) {
-            eprintln!("vega: could not move the Jimaku key: {e}");
-            return;
-        }
-    }
-    if let Err(e) = settings.save(&paths.config_dir) {
-        eprintln!("vega: could not save settings: {e}");
     }
 }

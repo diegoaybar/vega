@@ -127,9 +127,8 @@ vega --vega-plugins=no file.mkv   # run once without plugins
 * `chapter-skip`: Skip Intro / Skip Credits buttons for named chapters.
 * `anime`: matches the file name against AniList, shows a toast with the
   series and episode, adds Opening/Ending/Recap chapters from AniSkip when the
-  file has none, and, when the study line is on and the file has no Japanese
-  track, downloads one from Jimaku (needs a free API key in
-  Settings → Learning). Script messages: `open-anilist`, `show-info`.
+  file has none, and publishes the show in `user-data/vega/anime`. Script
+  messages: `open-anilist`, `show-info`.
 * `discord`: Discord Rich Presence. Off by default; see below.
 
 Bundled plugins are installed once; deleting one keeps it deleted.
@@ -142,21 +141,18 @@ anime plugin recognized the show), "Episode 3 of 28", the time left, and the
 AniList cover with a **View on AniList** button. When paused the time is
 replaced by "Paused". The presence is cleared when Vega quits.
 
-It is **off by default**, because your friends see the titles. To turn it on:
+It is **off by default**, because your friends see the titles. Turn it on
+with **Show what I'm watching on Discord** in **Settings › Extensions ›
+Discord**.
 
-1. Open the [Discord Developer Portal](https://discord.com/developers/applications),
-   click **New Application** and name it `Vega` (Discord shows this name after
-   "Watching").
-2. Copy the **Application ID** from the General Information page.
-3. In **Settings › Extensions › Discord**, paste it in **Discord application
-   ID** and tick **Show what I'm watching on Discord**.
-4. Optional: under **Rich Presence › Art Assets**, upload an image named
-   `vega`; it is shown when there is no cover.
-
-Vega does not ship an application ID of its own yet: `DEFAULT_APP_ID` at the
-top of `plugins/discord/main.lua` is an empty placeholder to fill in once one
-is registered. If Discord rejects the ID, a toast says so and the plugin stops
-until the ID is changed.
+It uses Vega's own Discord application (`DEFAULT_APP_ID` at the top of
+`plugins/discord/main.lua`). To show a different name after "Watching",
+create an application in the
+[Discord Developer Portal](https://discord.com/developers/applications) and
+paste its Application ID in **Custom application ID**. An image uploaded under
+**Rich Presence › Art Assets** with the key `vega` is shown when there is no
+cover. If Discord rejects the ID, a toast says so and the plugin stops until
+the ID is changed.
 
 Options: **Show the title** (off: "Watching a video", with no title, episode,
 cover or button) and **Show the cover art for anime**.
