@@ -304,10 +304,22 @@ impl SliderView {
         }
     }
 
-    fn track_mouse(&self, event: &NSEvent, phase: DragPhase) {
-        let p = self.convertPoint_fromView(event.locationInWindow(), None);
+    /// The value under a point in window coordinates.
+    pub fn value_at(&self, window_point: NSPoint) -> f64 {
+        let p = self.convertPoint_fromView(window_point, None);
         let (inset, width) = self.track_geometry();
-        let value = ((p.x - inset) / width.max(1.0)).clamp(0.0, 1.0);
+        ((p.x - inset) / width.max(1.0)).clamp(0.0, 1.0)
+    }
+
+    /// Where `value` sits on the track, as an x coordinate in `view`.
+    pub fn x_in(&self, view: &NSView, value: f64) -> f64 {
+        let (inset, width) = self.track_geometry();
+        let p = NSPoint::new(inset + width * value.clamp(0.0, 1.0), 0.0);
+        self.convertPoint_toView(p, Some(view)).x
+    }
+
+    fn track_mouse(&self, event: &NSEvent, phase: DragPhase) {
+        let value = self.value_at(event.locationInWindow());
         self.set_value(value);
         let kind = self.ivars().kind;
         with_controller(|c| c.slider_changed(kind, value, phase));
@@ -376,5 +388,168 @@ define_class!(
 impl PassView {
     pub fn new(mtm: MainThreadMarker) -> Retained<Self> {
         unsafe { msg_send![Self::alloc(mtm), initWithFrame: rect(0.0, 0.0, 10.0, 10.0)] }
+    }
+}
+
+define_class!(
+    /// A view that never takes the mouse, nor do its subviews.
+    #[unsafe(super(NSView, NSResponder, objc2_foundation::NSObject))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "VegaGhostView"]
+    pub struct GhostView;
+
+    impl GhostView {
+        #[unsafe(method(isFlipped))]
+        fn is_flipped(&self) -> bool {
+            true
+        }
+
+        #[unsafe(method(hitTest:))]
+        fn hit_test(&self, _point: NSPoint) -> *mut NSView {
+            std::ptr::null_mut()
+        }
+    }
+);
+
+impl GhostView {
+    pub fn new(mtm: MainThreadMarker) -> Retained<Self> {
+        unsafe { msg_send![Self::alloc(mtm), initWithFrame: rect(0.0, 0.0, 10.0, 10.0)] }
+    }
+}
+
+/// The card that floats above the scrub bar while the pointer is on it, as on
+/// Apple TV: chapter name, frame, and the time under the pointer.
+pub struct ScrubPreview {
+    pub view: Retained<GhostView>,
+    card: Retained<NSView>,
+    image: Retained<CALayer>,
+    time: Retained<NSTextField>,
+    chapter: Retained<NSTextField>,
+}
+
+pub struct PreviewLayout {
+    /// The time under the pointer, as an x coordinate in the preview's superview.
+    pub anchor_x: f64,
+    /// The top of the scrub bar in the same coordinates; the card sits above it.
+    pub bar_top: f64,
+    pub min_x: f64,
+    pub max_x: f64,
+    /// Frame size in points, or `None` for the time label alone.
+    pub frame: Option<(f64, f64)>,
+}
+
+impl ScrubPreview {
+    const RADIUS: f64 = 12.0;
+    const GAP: f64 = 6.0;
+    const TIME_H: f64 = 18.0;
+    const CHAPTER_H: f64 = 16.0;
+
+    pub fn new(mtm: MainThreadMarker) -> Self {
+        let view = GhostView::new(mtm);
+        let card = NSView::new(mtm);
+        card.setWantsLayer(true);
+        let image = CALayer::new();
+        if let Some(root) = layer_of(&card) {
+            set_layer_color(&root, &Color::black(0.55));
+            root.setCornerRadius(Self::RADIUS);
+            root.setBorderWidth(1.0);
+            unsafe {
+                let border = Color::white(0.22);
+                let _: () = msg_send![&*root, setBorderColor: border.as_ptr()];
+            }
+            root.setShadowOpacity(0.45);
+            root.setShadowRadius(14.0);
+            root.setShadowOffset(NSSize::new(0.0, -4.0));
+            image.setCornerRadius(Self::RADIUS);
+            image.setMasksToBounds(true);
+            unsafe {
+                let gravity = NSString::from_str("resizeAspectFill");
+                let _: () = msg_send![&*image, setContentsGravity: &*gravity];
+            }
+            root.addSublayer(&image);
+        }
+        let time = label(mtm, "", &mono_digit_font(13.0, WEIGHT_SEMIBOLD), 1.0);
+        time.setAlignment(NSTextAlignment::Center);
+        add_text_shadow(&time);
+        let chapter = label(mtm, "", &system_font(12.0, WEIGHT_SEMIBOLD), 0.9);
+        chapter.setAlignment(NSTextAlignment::Center);
+        add_text_shadow(&chapter);
+        view.addSubview(&card);
+        view.addSubview(&chapter);
+        view.addSubview(&time);
+        view.setHidden(true);
+        ScrubPreview { view, card, image, time, chapter }
+    }
+
+    pub fn is_visible(&self) -> bool {
+        !self.view.isHidden()
+    }
+
+    pub fn hide(&self) {
+        self.view.setHidden(true);
+    }
+
+    pub fn set_text(&self, time: &str, chapter: &str) {
+        self.time.setStringValue(&NSString::from_str(time));
+        self.chapter.setStringValue(&NSString::from_str(chapter));
+        self.chapter.setHidden(chapter.is_empty());
+    }
+
+    /// `image` is a CGImageRef (or null for the empty card); a frame from a
+    /// neighbouring time shows dimmed until the right one arrives.
+    pub fn set_image(&self, image: *const std::ffi::c_void, exact: bool) {
+        without_animation(|| unsafe {
+            let contents = image as *const AnyObject;
+            let _: () = msg_send![&*self.image, setContents: contents];
+            self.image.setOpacity(if exact { 1.0 } else { 0.6 });
+        });
+    }
+
+    pub fn layout(&self, l: &PreviewLayout) {
+        let (fw, fh) = l.frame.unwrap_or((0.0, 0.0));
+        let text_w = 220.0f64.max(fw);
+        let has_chapter = !self.chapter.isHidden();
+        let mut h = Self::TIME_H;
+        if l.frame.is_some() {
+            h += fh + Self::GAP;
+        }
+        if has_chapter {
+            h += Self::CHAPTER_H + Self::GAP;
+        }
+        let x = (l.anchor_x - text_w / 2.0).clamp(l.min_x, (l.max_x - text_w).max(l.min_x));
+        let y = l.bar_top - 10.0 - h;
+        self.view.setFrame(rect(x.round(), y.round(), text_w, h));
+        // The frame follows the pointer even where the text box hits the edge,
+        // and the labels stay centred on it.
+        let (fw, fh) = (fw.round(), fh.round());
+        let fx = ((l.anchor_x - fw / 2.0).clamp(l.min_x, (l.max_x - fw).max(l.min_x)) - x.round()).round();
+        let tx = if l.frame.is_some() { fx + fw / 2.0 - text_w / 2.0 } else { 0.0 };
+        let mut cy = 0.0;
+        if has_chapter {
+            self.chapter.setFrame(rect(tx, cy, text_w, Self::CHAPTER_H));
+            cy += Self::CHAPTER_H + Self::GAP;
+        }
+        self.card.setHidden(l.frame.is_none());
+        if l.frame.is_some() {
+            self.card.setFrame(rect(fx, cy, fw, fh));
+            without_animation(|| self.image.setFrame(rect(0.0, 0.0, fw, fh)));
+            cy += fh + Self::GAP;
+        }
+        self.time.setFrame(rect(tx, cy, text_w, Self::TIME_H));
+        self.view.setHidden(false);
+    }
+}
+
+pub fn without_animation(f: impl FnOnce()) {
+    let transaction = AnyClass::get(c"CATransaction");
+    unsafe {
+        if let Some(t) = transaction {
+            let _: () = msg_send![t, begin];
+            let _: () = msg_send![t, setDisableActions: true];
+        }
+        f();
+        if let Some(t) = transaction {
+            let _: () = msg_send![t, commit];
+        }
     }
 }

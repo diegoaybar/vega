@@ -11,6 +11,8 @@ mod settings;
 #[cfg(target_os = "macos")]
 mod sys;
 #[cfg(target_os = "macos")]
+mod thumbs;
+#[cfg(target_os = "macos")]
 mod translate;
 #[cfg(target_os = "macos")]
 mod ui;

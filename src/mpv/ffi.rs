@@ -20,6 +20,9 @@ pub const MPV_FORMAT_FLAG: mpv_format = 3;
 pub const MPV_FORMAT_INT64: mpv_format = 4;
 pub const MPV_FORMAT_DOUBLE: mpv_format = 5;
 pub const MPV_FORMAT_NODE: mpv_format = 6;
+pub const MPV_FORMAT_NODE_ARRAY: mpv_format = 7;
+pub const MPV_FORMAT_NODE_MAP: mpv_format = 8;
+pub const MPV_FORMAT_BYTE_ARRAY: mpv_format = 9;
 
 pub type mpv_event_id = c_int;
 pub const MPV_EVENT_NONE: mpv_event_id = 0;
@@ -86,6 +89,19 @@ pub union mpv_node_value {
     pub int64: i64,
     pub double_: c_double,
     pub list: *mut c_void,
+}
+
+#[repr(C)]
+pub struct mpv_node_list {
+    pub num: c_int,
+    pub values: *mut mpv_node,
+    pub keys: *mut *mut c_char,
+}
+
+#[repr(C)]
+pub struct mpv_byte_array {
+    pub data: *mut c_void,
+    pub size: usize,
 }
 
 #[repr(C)]

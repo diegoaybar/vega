@@ -33,6 +33,24 @@ extern "C" {
     fn CGColorSpaceCopyPropertyList(space: *const CGColorSpace) -> *const c_void;
     fn CFRelease(cf: *const c_void);
 
+    fn CFDataCreate(allocator: *const c_void, bytes: *const u8, length: isize) -> *const c_void;
+    fn CGColorSpaceCreateDeviceRGB() -> *mut CGColorSpace;
+    fn CGDataProviderCreateWithCFData(data: *const c_void) -> *const c_void;
+    fn CGImageCreate(
+        width: usize,
+        height: usize,
+        bits_per_component: usize,
+        bits_per_pixel: usize,
+        bytes_per_row: usize,
+        space: *const CGColorSpace,
+        bitmap_info: u32,
+        provider: *const c_void,
+        decode: *const f64,
+        should_interpolate: bool,
+        intent: i32,
+    ) -> *const c_void;
+    fn pthread_set_qos_class_self_np(qos_class: u32, relative_priority: i32) -> i32;
+
     fn IOPMAssertionCreateWithName(kind: *const c_void, level: u32, name: *const c_void, id: *mut u32) -> i32;
     fn IOPMAssertionRelease(id: u32) -> i32;
 }
@@ -114,6 +132,60 @@ impl Drop for CfOwned {
 }
 
 unsafe impl Send for CfOwned {}
+
+/// An immutable CGImage. CoreGraphics images are safe to share across threads.
+pub struct CgImage(CfOwned);
+
+unsafe impl Sync for CgImage {}
+
+impl CgImage {
+    /// Copies bgr0 pixels (B, G, R, unused per pixel; mpv's raw screenshot
+    /// format) into a new image.
+    pub fn from_bgr0(width: usize, height: usize, stride: usize, pixels: &[u8]) -> Option<Self> {
+        const SKIP_FIRST_32_LITTLE: u32 = 6 | (2 << 12);
+        let len = stride.checked_mul(height)?;
+        if width == 0 || height == 0 || stride < width * 4 || pixels.len() < len {
+            return None;
+        }
+        unsafe {
+            let data = CfOwned(CFDataCreate(std::ptr::null(), pixels.as_ptr(), len as isize));
+            if data.0.is_null() {
+                return None;
+            }
+            let provider = CfOwned(CGDataProviderCreateWithCFData(data.0));
+            let space = CGColorSpaceCreateDeviceRGB();
+            if provider.0.is_null() || space.is_null() {
+                return None;
+            }
+            let image = CGImageCreate(
+                width,
+                height,
+                8,
+                32,
+                stride,
+                space,
+                SKIP_FIRST_32_LITTLE,
+                provider.0,
+                std::ptr::null(),
+                true,
+                0,
+            );
+            CFRelease(space as *const c_void);
+            (!image.is_null()).then(|| CgImage(CfOwned(image)))
+        }
+    }
+
+    pub fn as_ptr(&self) -> *const c_void {
+        self.0 .0
+    }
+}
+
+/// Runs the calling thread (and threads it starts later) at utility QoS, so
+/// macOS keeps it off the performance cores when it can.
+pub fn set_utility_qos() {
+    const QOS_CLASS_UTILITY: u32 = 0x11;
+    unsafe { pthread_set_qos_class_self_np(QOS_CLASS_UTILITY, 0) };
+}
 
 pub fn ns_as_cf(s: &NSString) -> *const c_void {
     s as *const NSString as *const c_void
