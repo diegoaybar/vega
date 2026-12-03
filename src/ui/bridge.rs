@@ -111,6 +111,32 @@ define_class!(
             with_controller(|c| c.study_word_status());
         }
 
+        #[unsafe(method(showReview:))]
+        fn show_review(&self, _sender: Option<&AnyObject>) {
+            with_controller(|c| c.show_review());
+        }
+
+        #[unsafe(method(reviewReveal:))]
+        fn review_reveal(&self, _sender: Option<&AnyObject>) {
+            with_controller(|c| c.review_reveal());
+        }
+
+        #[unsafe(method(reviewAnswer:))]
+        fn review_answer(&self, sender: &objc2_app_kit::NSButton) {
+            let tag = sender.tag();
+            with_controller(|c| c.review_answer(tag));
+        }
+
+        #[unsafe(method(reviewAll:))]
+        fn review_all(&self, _sender: Option<&AnyObject>) {
+            with_controller(|c| c.review_all());
+        }
+
+        #[unsafe(method(exportAnki:))]
+        fn export_anki(&self, _sender: Option<&AnyObject>) {
+            with_controller(|c| c.export_anki());
+        }
+
         #[unsafe(method(studyCopy:))]
         fn study_copy(&self, _sender: Option<&AnyObject>) {
             with_controller(|c| c.study_copy());

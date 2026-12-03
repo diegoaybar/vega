@@ -199,7 +199,7 @@ impl Dictionary {
 pub fn install(data_dir: &Path) -> Result<(), String> {
     let target = Dictionary::path(data_dir);
     if !target.is_file() {
-        fetch_converted(SOURCE_URL, &target, 1000, |r, out| convert(r, out))?;
+        fetch_converted(SOURCE_URL, &target, 1000, convert)?;
         let dir = target.parent().ok_or("bad path")?;
         for old in OLD_FILES {
             let _ = fs::remove_file(dir.join(old));
@@ -208,8 +208,7 @@ pub fn install(data_dir: &Path) -> Result<(), String> {
     let kanji = Kanjidic::path(data_dir);
     if !kanji.is_file() {
         // The kanji breakdown is a nicety: without it words still look up.
-        if let Err(e) = fetch_converted(super::kanji::SOURCE_URL, &kanji, 1000, |r, out| super::kanji::convert(r, out))
-        {
+        if let Err(e) = fetch_converted(super::kanji::SOURCE_URL, &kanji, 1000, super::kanji::convert) {
             eprintln!("vega: could not install kanji data: {e}");
         }
     }

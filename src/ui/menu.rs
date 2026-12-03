@@ -83,6 +83,9 @@ pub fn install(mtm: MainThreadMarker, app: &NSApplication, target: &AnyObject) -
 
     let learning = submenu(mtm, &bar, tr(T::Learning));
     learning.addItem(&item(mtm, tr(T::Transcript), Some(sel!(toggleTranscript:)), "l", cmd, Some(target)));
+    learning.addItem(&NSMenuItem::separatorItem(mtm));
+    learning.addItem(&item(mtm, tr(T::ReviewMenu), Some(sel!(showReview:)), "r", cmd, Some(target)));
+    learning.addItem(&item(mtm, tr(T::ExportAnki), Some(sel!(exportAnki:)), "", none, Some(target)));
 
     let window = submenu(mtm, &bar, tr(T::Window));
     window.addItem(&item(mtm, tr(T::Minimize), Some(sel!(performMiniaturize:)), "m", cmd, None));

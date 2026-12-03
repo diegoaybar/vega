@@ -25,10 +25,11 @@ use crate::mpv::Value;
 use crate::settings::{Settings, TranslateMode};
 use crate::sys::main_async;
 use crate::translate::{self, Outcome};
+use crate::ui::review::{ReviewWindow, ANSWER_AGAIN, ANSWER_GOOD};
 use crate::ui::study::StudyView;
 use crate::ui::transcript::{TranscriptPanel, PANEL_W};
 use crate::ui::wordcard::{Card, LineTranslation, WordPopover};
-use crate::wordbook::{self, Word, Wordbook};
+use crate::wordbook::{self, Grade, Word, Wordbook};
 
 pub const PROP_SUB_TEXT: u64 = 100;
 pub const PROP_SECONDARY_TEXT: u64 = 101;
@@ -83,6 +84,11 @@ pub struct Learning {
     transcript: Option<TranscriptPanel>,
     /// Loaded the first time it's needed.
     wordbook: Option<Wordbook>,
+    review: Option<ReviewWindow>,
+    /// Words left in this review session, the current one first.
+    queue: Vec<String>,
+    reviewed: usize,
+    revealed: bool,
     transcript_open: bool,
     pub dict: DictState,
     pub translations: translate::Cache,
@@ -718,6 +724,108 @@ impl Controller {
         }
         self.save_wordbook();
         self.refresh_marks();
+    }
+
+    pub fn show_review(&self) {
+        if self.learning.borrow().review.is_none() {
+            let window = ReviewWindow::new(self.mtm, self.target());
+            self.learning.borrow_mut().review = Some(window);
+        }
+        let queue = self.with_wordbook(|b| b.due(wordbook::now()));
+        self.start_review(queue);
+        if let Some(r) = self.learning.borrow().review.as_ref() {
+            r.window.makeKeyAndOrderFront(None);
+        }
+    }
+
+    fn start_review(&self, queue: Vec<String>) {
+        {
+            let mut l = self.learning.borrow_mut();
+            l.queue = queue;
+            l.reviewed = 0;
+            l.revealed = false;
+        }
+        self.show_review_card();
+    }
+
+    fn show_review_card(&self) {
+        let current = self.learning.borrow().queue.first().cloned();
+        let word = current.and_then(|w| self.with_wordbook(|b| b.get(&w).cloned()));
+        let (learning, total) = self.with_wordbook(|b| (b.learning().len(), b.words.len()));
+        let l = self.learning.borrow();
+        let Some(r) = l.review.as_ref() else { return };
+        match word {
+            Some(word) => r.show_card(&word, l.reviewed, l.reviewed + l.queue.len(), l.revealed),
+            None if total == 0 => r.show_message(tr(T::ReviewEmpty), false),
+            None if l.reviewed > 0 => r.show_message(&trf(T::ReviewDone, &l.reviewed.to_string()), learning > 0),
+            None => r.show_message(&trf(T::ReviewNothingDue, &learning.to_string()), learning > 0),
+        }
+    }
+
+    pub fn review_reveal(&self) {
+        if self.learning.borrow().queue.is_empty() {
+            return;
+        }
+        self.learning.borrow_mut().revealed = true;
+        self.show_review_card();
+    }
+
+    pub fn review_answer(&self, tag: isize) {
+        let (word, revealed) = {
+            let l = self.learning.borrow();
+            (l.queue.first().cloned(), l.revealed)
+        };
+        let Some(word) = word.filter(|_| revealed) else { return };
+        let grade = match tag {
+            ANSWER_AGAIN => Grade::Again,
+            ANSWER_GOOD => Grade::Good,
+            _ => Grade::Known,
+        };
+        self.with_wordbook(|b| {
+            if let Some(w) = b.get_mut(&word) {
+                w.answer(grade, wordbook::now());
+            }
+        });
+        self.save_wordbook();
+        {
+            let mut l = self.learning.borrow_mut();
+            let current = l.queue.remove(0);
+            // Missed cards come back at the end of this session.
+            if grade == Grade::Again {
+                l.queue.push(current);
+            } else {
+                l.reviewed += 1;
+            }
+            l.revealed = false;
+        }
+        self.show_review_card();
+        self.refresh_marks();
+    }
+
+    pub fn review_all(&self) {
+        let queue = self.with_wordbook(|b| b.learning());
+        self.start_review(queue);
+    }
+
+    /// Writes the wordbook as an Anki import file wherever the user picks.
+    pub fn export_anki(&self) {
+        let words = self.with_wordbook(|b| b.words.clone());
+        if words.is_empty() {
+            self.show_toast(tr(T::ReviewEmpty), 4.0);
+            return;
+        }
+        let panel = objc2_app_kit::NSSavePanel::savePanel(self.mtm);
+        panel.setNameFieldStringValue(&NSString::from_str("Vega Wordbook.txt"));
+        panel.setMessage(Some(&NSString::from_str(tr(T::ExportAnkiHint))));
+        if panel.runModal() != 1 {
+            return;
+        }
+        let Some(path) = panel.URL().and_then(|u| u.path()) else { return };
+        let path = path.to_string();
+        match std::fs::write(&path, wordbook::anki_export(&words)) {
+            Ok(()) => self.show_toast(&trf(T::ExportedWords, &words.len().to_string()), 4.0),
+            Err(e) => self.show_toast(&trf(T::WordbookSaveFailed, &e.to_string()), 5.0),
+        }
     }
 
     /// The Dictionary / Translation switch on the word card.
