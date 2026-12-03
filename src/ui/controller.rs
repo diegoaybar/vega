@@ -233,6 +233,7 @@ const SUB_DELAY_RESET: isize = 5;
 const SUB_LOAD_FILE: isize = 6;
 const SUB_STUDY: isize = 7;
 const SUB_TRANSLATE: isize = 8;
+const SUB_TRANSCRIPT: isize = 9;
 
 pub struct Controller {
     mtm: MainThreadMarker,
@@ -917,7 +918,8 @@ impl Controller {
     }
 
     pub fn layout(&self) {
-        let b = self.root.bounds();
+        self.layout_transcript();
+        let b = self.video_bounds();
         let (w, h) = (b.size.width, b.size.height);
         self.video_view.setFrame(b);
         self.ui.container.setFrame(b);
@@ -1816,6 +1818,7 @@ impl Controller {
         };
         menu.addItem(&self.menu_item(tr(T::TranslateSubtitles), action, SUB_TRANSLATE, translating));
         menu.addItem(&self.menu_item(tr(T::StudyLine), action, SUB_STUDY, study));
+        menu.addItem(&self.menu_item(tr(T::Transcript), action, SUB_TRANSCRIPT, self.transcript_open()));
     }
 
     pub fn subtitle_action(&self, tag: isize) {
@@ -1827,6 +1830,7 @@ impl Controller {
             SUB_DELAY_RESET => self.mpv.set_f64("sub-delay", 0.0),
             SUB_STUDY => self.toggle_study(),
             SUB_TRANSLATE => self.toggle_translate(),
+            SUB_TRANSCRIPT => self.toggle_transcript(),
             SUB_LOAD_FILE => {
                 let panel = NSOpenPanel::openPanel(self.mtm);
                 panel.setAllowsMultipleSelection(false);

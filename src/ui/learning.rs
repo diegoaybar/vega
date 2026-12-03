@@ -26,6 +26,7 @@ use crate::settings::{Settings, TranslateMode};
 use crate::sys::main_async;
 use crate::translate::{self, Outcome};
 use crate::ui::study::StudyView;
+use crate::ui::transcript::{TranscriptPanel, PANEL_W};
 use crate::ui::wordcard::{Card, LineTranslation, WordPopover};
 
 pub const PROP_SUB_TEXT: u64 = 100;
@@ -78,6 +79,8 @@ pub struct Learning {
     pending: Option<String>,
     /// Translation can't work right now (no pack / old macOS); show originals.
     translate_blocked: bool,
+    transcript: Option<TranscriptPanel>,
+    transcript_open: bool,
     pub dict: DictState,
     pub translations: translate::Cache,
 }
@@ -177,6 +180,7 @@ impl Controller {
                 self.learning.borrow_mut().sub_text = text;
                 self.refresh_study_line();
                 self.refresh_translation();
+                self.transcript_sync();
             }
             PROP_SECONDARY_TEXT => {
                 let text = value.as_str().unwrap_or("").to_owned();
@@ -185,8 +189,12 @@ impl Controller {
                 }
                 self.learning.borrow_mut().secondary_text = text;
                 self.refresh_study_line();
+                self.transcript_sync();
             }
-            PROP_TRACKS | PROP_SID | PROP_SECONDARY_SID => self.refresh_learning(),
+            PROP_TRACKS | PROP_SID | PROP_SECONDARY_SID => {
+                self.refresh_learning();
+                self.transcript_reload();
+            }
             _ => return false,
         }
         true
@@ -292,7 +300,7 @@ impl Controller {
     /// Places the study line just above the regular subtitles.
     pub(super) fn layout_study(&self) {
         let view: &StudyView = &self.study_view;
-        let b = self.root.bounds();
+        let b = self.video_bounds();
         let (w, h) = (b.size.width, b.size.height);
         let (size, script, position) = {
             let s = self.settings.borrow();
@@ -406,7 +414,7 @@ impl Controller {
         }
         match text {
             Some(t) => {
-                let b = self.root.bounds();
+                let b = self.video_bounds();
                 let aspect = if b.size.height > 0.0 { b.size.width / b.size.height } else { 16.0 / 9.0 };
                 let res_x = (OSD_HEIGHT * aspect).round();
                 let data = overlay_ass(t, original, &self.settings.borrow(), res_x);
@@ -663,6 +671,152 @@ impl Controller {
             pb.clearContents();
             pb.setString_forType(&NSString::from_str(&word), &NSString::from_str("public.utf8-plain-text"));
         }
+    }
+
+    pub(super) fn transcript_open(&self) -> bool {
+        self.learning.borrow().transcript_open
+    }
+
+    fn transcript_width(&self) -> f64 {
+        if !self.transcript_open() {
+            return 0.0;
+        }
+        let w = self.root.bounds().size.width;
+        PANEL_W.min((w * 0.45).round())
+    }
+
+    /// The part of the window the video gets: all of it, minus the transcript.
+    pub(super) fn video_bounds(&self) -> objc2_foundation::NSRect {
+        let mut b = self.root.bounds();
+        b.size.width -= self.transcript_width();
+        b
+    }
+
+    pub(super) fn layout_transcript(&self) {
+        let l = self.learning.borrow();
+        let Some(panel) = l.transcript.as_ref() else { return };
+        let b = self.root.bounds();
+        let w = self.transcript_width();
+        panel.view.setHidden(!l.transcript_open);
+        if l.transcript_open {
+            panel.set_frame(objc2_foundation::NSRect::new(
+                objc2_foundation::NSPoint::new(b.size.width - w, 0.0),
+                objc2_foundation::NSSize::new(w, b.size.height),
+            ));
+        }
+    }
+
+    pub fn toggle_transcript(&self) {
+        let before = self.transcript_width();
+        let open = before == 0.0;
+        if open && self.learning.borrow().transcript.is_none() {
+            let panel = TranscriptPanel::new(self.mtm, self.target(), objc2::sel!(toggleTranscript:));
+            self.root.addSubview(&panel.view);
+            self.learning.borrow_mut().transcript = Some(panel);
+        }
+        self.learning.borrow_mut().transcript_open = open;
+        // Grow the window by the panel's width rather than squeezing the video.
+        if !self.window_is_fullscreen() {
+            let mut frame = self.window.frame();
+            frame.size.width += if open { PANEL_W } else { -before };
+            if let Some(screen) = self.window.screen() {
+                let visible = screen.visibleFrame();
+                let right = visible.origin.x + visible.size.width;
+                frame.size.width = frame.size.width.min(visible.size.width);
+                if frame.origin.x + frame.size.width > right {
+                    frame.origin.x = (right - frame.size.width).max(visible.origin.x);
+                }
+            }
+            self.window.setFrame_display_animate(frame, true, false);
+        }
+        if open {
+            if let Some(panel) = self.learning.borrow().transcript.as_ref() {
+                *panel.source.borrow_mut() = None;
+            }
+            self.transcript_reload();
+        }
+        self.layout();
+    }
+
+    /// The subtitle track the transcript follows: the Japanese one when there
+    /// is one, else the main subtitles. Returns (property, external file).
+    fn transcript_track(&self) -> Option<(&'static str, Option<String>)> {
+        let source = self.learning.borrow().source;
+        let property = match source {
+            JapaneseSource::Secondary => "secondary-sid",
+            _ => "sid",
+        };
+        let id = self.track_id(property)?;
+        let count = self.mpv.get_i64("track-list/count").unwrap_or(0);
+        for i in 0..count {
+            let p = |f: &str| format!("track-list/{i}/{f}");
+            if self.mpv.get_string(&p("type")).as_deref() == Some("sub") && self.mpv.get_i64(&p("id")) == Some(id) {
+                return Some((property, self.mpv.get_string(&p("external-filename"))));
+            }
+        }
+        Some((property, None))
+    }
+
+    /// Reads the followed track's file into the panel, if it changed.
+    pub(super) fn transcript_reload(&self) {
+        if !self.transcript_open() {
+            return;
+        }
+        let track = self.transcript_track();
+        let path = track.as_ref().and_then(|(_, f)| f.clone());
+        {
+            let l = self.learning.borrow();
+            let Some(panel) = l.transcript.as_ref() else { return };
+            if *panel.source.borrow() == path && (path.is_some() || !panel.has_cues()) {
+                drop(l);
+                self.transcript_sync();
+                return;
+            }
+        }
+        let (cues, message) = match (&track, &path) {
+            (None, _) => (Vec::new(), Some(tr(T::TranscriptNoSubtitles))),
+            (Some(_), None) => (Vec::new(), Some(tr(T::TranscriptNeedsFile))),
+            (Some(_), Some(file)) => match std::fs::read(file) {
+                Ok(bytes) => {
+                    let cues = crate::subtitles::parse(&crate::subtitles::decode(&bytes));
+                    let message = cues.is_empty().then(|| tr(T::TranscriptNoSubtitles));
+                    (cues, message)
+                }
+                Err(e) => {
+                    eprintln!("vega: could not read {file}: {e}");
+                    (Vec::new(), Some(tr(T::TranscriptNeedsFile)))
+                }
+            },
+        };
+        if let Some(panel) = self.learning.borrow().transcript.as_ref() {
+            panel.set_cues(cues, message);
+            *panel.source.borrow_mut() = path;
+        }
+        self.transcript_sync();
+    }
+
+    /// The followed track's delay: the file's times plus this are playback times.
+    fn transcript_delay(&self) -> f64 {
+        match self.transcript_track() {
+            Some(("secondary-sid", _)) => self.mpv.get_f64("secondary-sub-delay").unwrap_or(0.0),
+            _ => self.mpv.get_f64("sub-delay").unwrap_or(0.0),
+        }
+    }
+
+    fn transcript_sync(&self) {
+        if !self.transcript_open() {
+            return;
+        }
+        let Some(time) = self.mpv.get_f64("time-pos") else { return };
+        let delay = self.transcript_delay();
+        if let Some(panel) = self.learning.borrow().transcript.as_ref() {
+            panel.set_time(time - delay);
+        }
+    }
+
+    pub fn transcript_jump(&self, start: f64) {
+        let target = (start + self.transcript_delay()).max(0.0) + 0.01;
+        self.command(&["seek", &format!("{target:.3}"), "absolute+exact"]);
     }
 
     /// The Jimaku key saved for the Anime extension.

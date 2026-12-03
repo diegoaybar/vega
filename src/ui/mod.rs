@@ -6,6 +6,7 @@ mod nowplaying;
 mod plugins;
 mod settings_window;
 mod study;
+mod transcript;
 mod widgets;
 mod wordcard;
 

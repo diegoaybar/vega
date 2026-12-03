@@ -163,6 +163,9 @@ pub enum T {
     TranslationTab,
     Translating,
     ChooseTranslationLanguage,
+    Transcript,
+    TranscriptNeedsFile,
+    TranscriptNoSubtitles,
 }
 
 pub fn tr(key: T) -> &'static str {
@@ -1040,6 +1043,33 @@ fn table(key: T) -> [&'static str; 7] {
             "Wähle unter Einstellungen › Untertitel › Übersetzen in eine andere Sprache als Japanisch.",
             "設定 › 字幕 › 翻訳先 で日本語以外の言語を選んでください。",
             "请在 设置 › 字幕 › 翻译为 中选择日语以外的语言。",
+        ],
+        Transcript => [
+            "Transcript",
+            "Transcripción",
+            "Transcrição",
+            "Transcription",
+            "Transkript",
+            "書き起こし",
+            "字幕列表",
+        ],
+        TranscriptNeedsFile => [
+            "The transcript reads the subtitle file, and this track is built into the video. Load the subtitles as a file to see every line here.",
+            "La transcripción lee el archivo de subtítulos, y esta pista está dentro del video. Carga los subtítulos como archivo para ver todas las líneas.",
+            "A transcrição lê o arquivo de legendas, e esta faixa está dentro do vídeo. Carregue as legendas como arquivo para ver todas as falas.",
+            "La transcription lit le fichier de sous-titres, et cette piste est intégrée à la vidéo. Chargez les sous-titres en fichier pour voir chaque ligne.",
+            "Das Transkript liest die Untertiteldatei, diese Spur steckt aber im Video. Lade die Untertitel als Datei, um alle Zeilen zu sehen.",
+            "書き起こしは字幕ファイルを読み込みます。この字幕は動画に埋め込まれているため、ファイルとして読み込んでください。",
+            "字幕列表需要读取字幕文件，而此字幕内嵌在视频中。请以文件形式加载字幕。",
+        ],
+        TranscriptNoSubtitles => [
+            "No subtitles to show. Turn on a subtitle track.",
+            "No hay subtítulos. Activa una pista de subtítulos.",
+            "Sem legendas. Ative uma faixa de legendas.",
+            "Aucun sous-titre. Activez une piste de sous-titres.",
+            "Keine Untertitel. Schalte eine Untertitelspur ein.",
+            "字幕がありません。字幕トラックをオンにしてください。",
+            "没有字幕。请打开字幕轨道。",
         ],
     }
 }

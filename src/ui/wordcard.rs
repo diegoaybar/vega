@@ -152,7 +152,7 @@ pub enum LineTranslation {
     Unavailable(String),
 }
 
-fn attributed(
+pub fn attributed(
     text: &str,
     font: &NSFont,
     color: &NSColor,

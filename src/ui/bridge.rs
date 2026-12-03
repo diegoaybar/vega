@@ -101,6 +101,11 @@ define_class!(
             with_controller(|c| c.study_card_tab());
         }
 
+        #[unsafe(method(toggleTranscript:))]
+        fn toggle_transcript(&self, _sender: Option<&AnyObject>) {
+            with_controller(|c| c.toggle_transcript());
+        }
+
         #[unsafe(method(studyCopy:))]
         fn study_copy(&self, _sender: Option<&AnyObject>) {
             with_controller(|c| c.study_copy());
