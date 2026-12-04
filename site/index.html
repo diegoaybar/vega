@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Vega: a free video player for the Mac, built on mpv</title>
-<meta name="description" content="Vega is a free, open-source macOS video player built on mpv, with Apple TV-style controls, hardware decoding, HDR, translated subtitles, a Japanese study line and one-command setup for ani-cli and kari.">
-<meta name="keywords" content="mac video player, mpv for mac, ani-cli mac, ani-cli player, iina alternative, anime player macos, japanese subtitles furigana, aniskip">
+<meta name="description" content="Vega is a free, open-source macOS video player built on mpv, with Apple TV-style controls, hardware decoding, HDR, translated subtitles, AniList sync and one-command setup for ani-cli and kari.">
+<meta name="keywords" content="mac video player, mpv for mac, ani-cli mac, ani-cli player, iina alternative, anime player macos, anilist sync, aniskip, deepl subtitles">
 <meta name="author" content="Diego Aybar">
 <meta name="robots" content="index, follow, max-image-preview:large">
 <link rel="canonical" href="https://diegoaybar.github.io/vega/">
@@ -36,7 +36,7 @@
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
   "name": "Vega",
-  "description": "Free, open-source video player for macOS built on mpv, with Apple TV-style controls, hardware decoding, translated subtitles, a Japanese study line and ani-cli support.",
+  "description": "Free, open-source video player for macOS built on mpv, with Apple TV-style controls, hardware decoding, translated subtitles, AniList sync and ani-cli support.",
   "url": "https://diegoaybar.github.io/vega/",
   "downloadUrl": "https://github.com/diegoaybar/vega/releases/latest",
   "image": "https://diegoaybar.github.io/vega/icon-512.png",
@@ -53,7 +53,7 @@
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@600;700;800&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+JP:wght@500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap">
 <link rel="stylesheet" href="https://cdn-uicons.flaticon.com/3.0.0/uicons-regular-rounded/css/uicons-regular-rounded.css">
 <link rel="stylesheet" href="https://cdn-uicons.flaticon.com/3.0.0/uicons-brands/css/uicons-brands.css">
 <link rel="stylesheet" href="style.css">
@@ -68,7 +68,6 @@
     <nav class="nav__links" aria-label="Sections">
       <a href="#features">Features</a>
       <a href="#anime">Anime</a>
-      <a href="#learn">Learn Japanese</a>
       <a href="#engine">Under the hood</a>
       <a href="ani-cli/">ani-cli</a>
       <a href="#faq">FAQ</a>
@@ -118,10 +117,10 @@
       <div class="grid">
         <article class="card reveal"><span class="tile"><i class="fi fi-rr-sparkles" aria-hidden="true"></i></span><h3>Liquid Glass controls</h3><p>They show when the pointer is over the window and vanish the moment it leaves. Frosted blur before macOS 26.</p></article>
         <article class="card reveal"><span class="tile"><i class="fi fi-rr-battery-full" aria-hidden="true"></i></span><h3>Light on energy</h3><p>Hardware decoding, no display link, no drawing while paused or covered, and source-resolution rendering in the Efficient preset.</p></article>
-        <article class="card reveal"><span class="tile"><i class="fi fi-rr-subtitles" aria-hidden="true"></i></span><h3>Subtitles that just load</h3><p>External subtitle and audio URLs switch on by themselves. One menu for size and delay, and a full style editor in Settings.</p></article>
-        <article class="card reveal"><span class="tile"><i class="fi fi-rr-translate" aria-hidden="true"></i></span><h3>Translated subtitles</h3><p>Apple’s on-device Translation shows each line in your language, alone or under the original. Nothing leaves the Mac.</p></article>
+        <article class="card reveal"><span class="tile"><i class="fi fi-rr-subtitles" aria-hidden="true"></i></span><h3>Subtitles that just load</h3><p>External subtitle and audio URLs switch on by themselves and are listed by language, not file name. One menu for size and delay, and a full style editor in Settings.</p></article>
+        <article class="card reveal"><span class="tile"><i class="fi fi-rr-translate" aria-hidden="true"></i></span><h3>Translated subtitles</h3><p>Each line in your language, alone or under the original: Apple Translation on the Mac, or DeepL with a free key, reading whole scenes for context.</p></article>
         <article class="card reveal"><span class="tile"><i class="fi fi-rr-forward-fast" aria-hidden="true"></i></span><h3>Skip Intro</h3><p>The anime plugin finds the show on AniList and adds opening and ending chapters from AniSkip, so a Skip Intro button appears.</p></article>
-        <article class="card reveal"><span class="tile"><i class="fi fi-rr-graduation-cap" aria-hidden="true"></i></span><h3>Learn Japanese</h3><p>Furigana and romaji above the subtitles. Click a word for its meaning and conjugation; the video waits while you read.</p></article>
+        <article class="card reveal"><span class="tile"><i class="fi fi-rr-list-check" aria-hidden="true"></i></span><h3>AniList sync</h3><p>Sign in once and episodes are marked watched on your AniList as you finish them.</p></article>
         <article class="card reveal"><span class="tile"><i class="fi fi-rr-eye" aria-hidden="true"></i></span><h3>HDR when it’s there</h3><p>PQ and HLG video in EDR on displays that support it, tone-mapped everywhere else.</p></article>
         <article class="card reveal"><span class="tile"><i class="fi fi-rr-rotate-right" aria-hidden="true"></i></span><h3>Updates itself</h3><p>Checks GitHub once a day, verifies the download, installs on quit, and tells you which version you’re on.</p></article>
         <article class="card reveal"><span class="tile"><i class="fi fi-rr-puzzle" aria-hidden="true"></i></span><h3>mpv inside, plugins on top</h3><p>Every mpv option, <code>mpv.conf</code>, <code>input.conf</code>, Lua and JS scripts, plus a small protocol for native buttons and menus.</p></article>
@@ -135,38 +134,14 @@
         <div class="row__text">
           <span class="eyebrow">Anime</span>
           <h2 id="anime-h">Knows what you’re watching.</h2>
-          <p>Play an episode from ani-cli and Vega recognises the show, the episode and its score, then fills in the chapters.</p>
+          <p>Play an episode from ani-cli or kari and Vega recognises the show and the episode, names it, and fills in the chapters.</p>
           <ul class="ticks">
-            <li><b>Show, episode and AniList score</b> in the title pill, with no setup.</li>
+            <li><b>The show, the episode and its title</b> under the controls and on Discord, with no setup.</li>
             <li><b>Skip Intro and Skip Credits</b> from AniSkip, even without ani-cli’s <code>--skip</code>.</li>
-            <li><b>Subtitles from speech</b> when a show has none in your language.</li>
+            <li><b>AniList sync</b> marks each episode watched as you finish it.</li>
           </ul>
         </div>
         <div class="row__media"><img src="screens/anilist-info.webp" width="2000" height="1199" loading="lazy" decoding="async" alt="Vega playing Chobits episode 2, with Chobits, episode 2 of 26 and a 71% AniList score in the title pill"></div>
-      </div>
-    </div>
-  </section>
-
-  <section class="section" id="learn" aria-labelledby="learn-h">
-    <div class="wrap">
-      <div class="row row--flip reveal">
-        <div class="row__text">
-          <span class="eyebrow">Learn Japanese</span>
-          <h2 id="learn-h">Read along, even when you can’t read it yet.</h2>
-          <p>Turn on the study line and the Japanese sits above your usual subtitles, with readings over every kanji.</p>
-          <ul class="ticks">
-            <li><b>Furigana, kana or romaji,</b> whichever helps you read.</li>
-            <li><b>Click a word</b> for its JMdict meanings, the dictionary form of a conjugated verb and a translation of the line.</li>
-            <li><b>The episode waits</b> while the card is open, then carries on.</li>
-          </ul>
-        </div>
-        <div class="row__media">
-          <div class="study" role="img" aria-label="A study line with furigana above an English subtitle, and a word card for 見える open">
-            <div class="study__card" aria-hidden="true"><b>見える</b><small>みえる · mieru · verb</small><p>to be seen; to be visible; to appear</p></div>
-            <div class="study__jp" lang="ja" aria-hidden="true"><ruby>星<rt>ほし</rt></ruby>が<span class="w on"><ruby>見<rt>み</rt></ruby>える</span>よ。</div>
-            <div class="study__en" aria-hidden="true">I can see the stars.</div>
-          </div>
-        </div>
       </div>
     </div>
   </section>
@@ -187,8 +162,8 @@
         <div class="hood__core"><img src="icon-512.png" alt="" width="76" height="76"><b>Vega</b><small>Rust · AppKit</small></div>
         <div class="hood__col">
           <div class="node"><i></i><div><b>AniList + AniSkip</b><small>show info and chapters</small></div></div>
-          <div class="node"><i></i><div><b>JMdict</b><small>Japanese dictionary</small></div></div>
-          <div class="node"><i></i><div><b>Apple Translation</b><small>on-device, macOS 26</small></div></div>
+          <div class="node"><i></i><div><b>Apple Translation · DeepL</b><small>translated subtitles</small></div></div>
+          <div class="node"><i></i><div><b>Discord</b><small>Rich Presence</small></div></div>
         </div>
       </div>
     </div>
@@ -245,7 +220,6 @@
         <details><summary>Which Macs does it run on?<i class="fi fi-rr-angle-small-down" aria-hidden="true"></i></summary><div><p>Macs with Apple silicon on macOS 14 Sonoma or later. Translated subtitles need macOS 26, and Liquid Glass controls appear on macOS 26 (earlier versions get frosted blur).</p></div></details>
         <details><summary>Why does macOS say it can’t check Vega for malware?<i class="fi fi-rr-angle-small-down" aria-hidden="true"></i></summary><div><p>The beta isn’t notarised by Apple yet. Open it once, then go to System Settings › Privacy &amp; Security and click <b>Open Anyway</b>. You only do this once; updates install without it.</p></div></details>
         <details><summary>Can I use my mpv config and scripts?<i class="fi fi-rr-angle-small-down" aria-hidden="true"></i></summary><div><p>Yes. Vega reads <code>~/.config/vega/mpv.conf</code>, <code>input.conf</code> and any Lua or JavaScript scripts, and exposes mpv’s JSON IPC socket. See the <a href="https://github.com/diegoaybar/vega/blob/main/docs/PLUGINS.md">plugin guide</a>.</p></div></details>
-        <details><summary>How do Japanese subtitles work?<i class="fi fi-rr-angle-small-down" aria-hidden="true"></i></summary><div><p>The study line uses any Japanese subtitle track: one in the file, one you load, or one Vega generates from the audio on your Mac (Settings › Subtitles › <b>Generate subtitles from speech</b>, set to Japanese; macOS 26).</p></div></details>
         <details><summary>How do I know I’m on the latest version?<i class="fi fi-rr-angle-small-down" aria-hidden="true"></i></summary><div><p>Settings › General shows the installed version, the newest release and when that was last checked. <b>Vega › Check for Updates…</b> checks right away.</p></div></details>
       </div>
     </div>

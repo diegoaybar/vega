@@ -114,7 +114,8 @@ pub fn start(
     job
 }
 
-fn read_source(source: &str) -> Option<Vec<u8>> {
+/// The bytes of a subtitle file, from a path or an http(s) URL.
+pub fn read_source(source: &str) -> Option<Vec<u8>> {
     if source.starts_with("http://") || source.starts_with("https://") {
         let out = std::process::Command::new("/usr/bin/curl")
             .args(["-sSL", "--max-time", "30", "--max-filesize", "10000000", "--fail", source])

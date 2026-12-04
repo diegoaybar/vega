@@ -4,12 +4,8 @@ mod keys;
 mod menu;
 mod nowplaying;
 mod plugins;
-mod review;
 mod settings_window;
-mod study;
-mod transcript;
 mod widgets;
-mod wordcard;
 
 use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::Rc;

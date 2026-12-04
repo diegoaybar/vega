@@ -3,14 +3,12 @@ mod config;
 mod deepl;
 mod discord;
 mod i18n;
-mod japanese;
 #[cfg(target_os = "macos")]
 mod mpv;
 #[cfg(target_os = "macos")]
 mod render;
 mod settings;
 #[cfg(target_os = "macos")]
-mod speech;
 mod subtitles;
 #[cfg(target_os = "macos")]
 mod sys;
@@ -22,7 +20,6 @@ mod translation;
 #[cfg(target_os = "macos")]
 mod ui;
 mod updater;
-mod wordbook;
 
 use std::fs;
 use std::path::{Path, PathBuf};

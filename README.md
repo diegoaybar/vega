@@ -42,32 +42,30 @@
   presentation, no display link, no work while paused, no drawing while the
   window is covered, and source-resolution rendering in the Efficient preset.
   See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
-* **Subtitles.** External subtitle and audio URLs load automatically, with a
-  menu for size and delay, an option to add a subtitle file, and a full style
-  editor in Settings.
+* **Subtitles and audio by language.** Tracks are listed by language
+  ("English", "Japanese") rather than file names or "Track 1"; Vega reads
+  subtitle files that don't say their language and works it out. External
+  subtitle and audio URLs load automatically, with a menu for size and delay
+  and a full style editor in Settings.
 * **Translated subtitles.** Replace the subtitle or show the translation
   under the original. Apple translates on the Mac, offline (macOS 26+); or
   paste a free DeepL API key for more natural translations that read the
   surrounding lines for context. Subtitle files are translated ahead of
   playback and kept on disk, so watching again is instant.
-* **Subtitles from speech.** When a video has no subtitles in the language
-  you want, Vega listens on this Mac (macOS 26) and writes them ahead of
-  playback.
-* **Learn Japanese.** With a Japanese track (embedded, loaded or generated
-  from speech), a clickable line with furigana and romaji sits above the
-  normal subtitles. Click a word for its JMdict meanings, conjugation and a
-  translation of the line; playback pauses while the card is open.
-* **Anime plugin.** Recognises the series on AniList and adds Opening/Ending
-  chapters from AniSkip, so Skip Intro works.
-* **Discord plugin** (off by default). Shows "Watching <show>", the episode,
-  time left and the AniList cover on your Discord profile. Turn it on in
-  Settings › Extensions › Discord.
+* **Anime plugin.** Recognises the series on AniList and shows it as the
+  title with the episode and its name underneath ("Episode 3 · Psyche"). Adds
+  Opening/Ending chapters from AniSkip with Skip Intro and Skip Credits
+  buttons (or skips them for you), and can mark episodes watched on your
+  AniList.
+* **Discord plugin** (off by default). Shows "Watching <show>", the episode
+  and its title, time left and the AniList cover on your Discord profile.
+  Turn it on in Settings › Extensions › Discord.
 
-  <img src="site/screens/discord.webp" width="407" alt="Discord profile showing Watching Vega: Serial Experiments Lain, Episode 3 of 13, with the cover and time left">
+  <img src="site/screens/discord.webp" width="407" alt="Discord profile showing Watching Vega: Serial Experiments Lain, Episode 3, with the cover and time left">
 * **HDR.** PQ and HLG video is shown in EDR on displays that support it, and
   tone-mapped everywhere else.
 * **Settings window** (⌘,): language, quality preset, HDR, subtitle style,
-  preferred languages, translator and DeepL key, study options, updates.
+  preferred languages, translator and DeepL key, extensions, updates.
 * **7 languages:** English, Español, Português, Français, Deutsch, 日本語, 简体中文.
 * **Updates itself** from GitHub Releases, and tells you which version you're
   on and whether it's the newest.
@@ -75,6 +73,29 @@
   the JSON IPC socket.
 * **Plugins:** mpv script folders plus a small message protocol for native UI.
   See [docs/PLUGINS.md](docs/PLUGINS.md).
+
+## How it's built
+
+Vega is a native Mac app written in Rust (about 11,000 lines) around
+**libmpv**, the library form of mpv. IINA is built the same way, in Swift.
+mpv decodes and draws the video; everything around it is Vega's own:
+
+* the window, the glass controls, menus and the Settings window, talking to
+  AppKit directly from Rust (`objc2`);
+* zero-copy presentation: mpv renders into IOSurfaces that Core Animation
+  shows as they are, with no display link and no drawing while paused or
+  covered;
+* subtitle translation with Apple Translation or DeepL, read ahead of
+  playback with a per-episode cache;
+* thumbnails on the seek bar, chapters, Now Playing and media keys, AirPlay,
+  the self-updater, the plugin system and the mpv/IINA-compatible command
+  line that lets ani-cli and kari use Vega in their place.
+
+The only other code is a ~150-line Swift bridge to Apple's Translation
+framework (it has no C API) and the Lua plugins. The release download is
+65 MB, against 193 MB for IINA 1.5.2.
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the details.
 
 ## Install
 
@@ -186,8 +207,6 @@ zip and update manifest, verifies them, and publishes the release.
 
 ## License
 
-GPL-3.0-or-later. Vega links libmpv and takes ideas from IINA.
-The Japanese dictionary is [JMdict](https://www.edrdg.org/jmdict/j_jmdict.html)
-by the Electronic Dictionary Research and Development Group (CC BY-SA 4.0),
-downloaded on first use. Anime data comes from [AniList](https://anilist.co),
-[AniSkip](https://aniskip.com).
+GPL-3.0-or-later. Vega links libmpv and takes ideas from IINA. Anime data
+comes from [AniList](https://anilist.co), [AniSkip](https://aniskip.com) and
+[Jikan](https://jikan.moe).

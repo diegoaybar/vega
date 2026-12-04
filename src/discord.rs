@@ -259,7 +259,7 @@ mod tests {
             read_frame(&mut s).unwrap();
             s.write_all(&encode(OP_CLOSE, r#"{"code":4000,"message":"Invalid Client ID"}"#)).unwrap();
         });
-        match Connection::open("1", &[path.clone()]) {
+        match Connection::open("1", std::slice::from_ref(&path)) {
             Err(ConnectError::Rejected(m)) => assert!(m.contains("Invalid Client ID")),
             other => panic!("unexpected {:?}", other.err()),
         }

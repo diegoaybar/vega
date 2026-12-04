@@ -111,7 +111,8 @@ pub fn detect_language(text: &str) -> String {
 /// mpv track languages are often ISO 639-2 ("jpn"); Apple's frameworks want
 /// 639-1 ("ja"). Unknown or undetermined codes give "".
 pub fn short_language(code: &str) -> String {
-    let code = code.to_ascii_lowercase();
+    // "en-US", "pt_BR" → their base language.
+    let code = code.split(['-', '_']).next().unwrap_or("").to_ascii_lowercase();
     let short = match code.as_str() {
         "eng" => "en",
         "jpn" => "ja",

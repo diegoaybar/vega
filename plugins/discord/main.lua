@@ -113,8 +113,10 @@ local function build_activity()
         if info and info.title then
             a.details = clip(info.title)
             if info.episode then
-                a.state = info.episodes and string.format("Episode %d of %d", info.episode, info.episodes)
-                    or string.format("Episode %d", info.episode)
+                a.state = string.format("Episode %d", info.episode)
+                if info.episode_title and info.episode_title ~= "" then
+                    a.state = a.state .. " · " .. info.episode_title
+                end
             end
         else
             a.details = clip(mp.get_property("media-title") or mp.get_property("filename") or "a video")

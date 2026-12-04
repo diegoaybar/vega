@@ -39,13 +39,10 @@ use crate::ui::widgets::{
 };
 use crate::updater::{self, Release};
 
-#[path = "learning.rs"]
-mod learning;
-#[path = "speech_subs.rs"]
-mod speech_subs;
+#[path = "subtitle_translation.rs"]
+mod subtitle_translation;
 
-use crate::ui::study::StudyView;
-use learning::Learning;
+use subtitle_translation::SubtitleTranslation;
 
 const PROP_PAUSE: u64 = 1;
 const PROP_DURATION: u64 = 2;
@@ -58,6 +55,7 @@ const PROP_ONTOP: u64 = 8;
 const PROP_IDLE: u64 = 9;
 const PROP_CACHE_PAUSE: u64 = 10;
 const PROP_SEEKING: u64 = 11;
+const PROP_ANIME: u64 = 12;
 
 const OBSERVED: &[(u64, &str, Format)] = &[
     (PROP_PAUSE, "pause", Format::Flag),
@@ -71,11 +69,10 @@ const OBSERVED: &[(u64, &str, Format)] = &[
     (PROP_IDLE, "idle-active", Format::Flag),
     (PROP_CACHE_PAUSE, "paused-for-cache", Format::Flag),
     (PROP_SEEKING, "seeking", Format::Flag),
-    (learning::PROP_SUB_TEXT, "sub-text", Format::String),
-    (learning::PROP_SECONDARY_TEXT, "secondary-sub-text", Format::String),
-    (learning::PROP_TRACKS, "track-list/count", Format::Double),
-    (learning::PROP_SID, "sid", Format::String),
-    (learning::PROP_SECONDARY_SID, "secondary-sid", Format::String),
+    (PROP_ANIME, "user-data/vega/anime", Format::String),
+    (subtitle_translation::PROP_SUB_TEXT, "sub-text", Format::String),
+    (subtitle_translation::PROP_TRACKS, "track-list/count", Format::Double),
+    (subtitle_translation::PROP_SID, "sid", Format::String),
 ];
 
 const DEFAULT_OPTIONS: &[(&str, &str)] = &[
@@ -158,6 +155,8 @@ struct Ui {
     audio_button: Retained<NSButton>,
     speed_button: Retained<NSButton>,
     title: Retained<NSTextField>,
+    /// "Episode 3 · Psyche" under the title, when the show is known.
+    episode: Retained<NSTextField>,
     elapsed: Retained<NSTextField>,
     remaining: Retained<NSTextField>,
     scrubber: Retained<SliderView>,
@@ -179,6 +178,10 @@ struct PluginItem {
 
 #[derive(Default)]
 struct State {
+    /// The show the Anime plugin recognized, if any.
+    show: Option<ShowInfo>,
+    /// The title as shown: the show and episode, or mpv's media title.
+    display_title: String,
     paused: bool,
     duration: f64,
     title: String,
@@ -225,8 +228,6 @@ enum ActionKind {
     DownloadUpdate,
     RestartToUpdate,
     OpenSettings(SettingsTab),
-    /// Turns on Japanese subtitles generated from speech.
-    GenerateJapanese,
 }
 
 #[derive(Default)]
@@ -242,10 +243,7 @@ const SUB_DELAY_LESS: isize = 3;
 const SUB_DELAY_MORE: isize = 4;
 const SUB_DELAY_RESET: isize = 5;
 const SUB_LOAD_FILE: isize = 6;
-const SUB_STUDY: isize = 7;
-const SUB_TRANSLATE: isize = 8;
-const SUB_SPEECH: isize = 11;
-const SUB_TRANSCRIPT: isize = 12;
+const SUB_TRANSLATE: isize = 7;
 
 pub struct Controller {
     mtm: MainThreadMarker,
@@ -258,9 +256,7 @@ pub struct Controller {
     root: Retained<RootView>,
     video_view: Retained<NSView>,
     ui: Ui,
-    study_view: Retained<StudyView>,
-    learning: RefCell<Learning>,
-    speech: RefCell<speech_subs::SpeechSubs>,
+    translation: RefCell<SubtitleTranslation>,
     plugins_menu: Retained<NSMenu>,
     now_playing: Option<NowPlaying>,
     state: RefCell<State>,
@@ -347,7 +343,6 @@ fn configure_mpv(
         mpv.set_string("user-data/vega/exe", &exe.to_string_lossy());
     }
     mpv.set_string("user-data/vega/cache-dir", &paths.data_dir.join("cache").to_string_lossy());
-    mpv.set_string("user-data/vega/study", if settings.study { "yes" } else { "no" });
     Ok(())
 }
 
@@ -467,6 +462,9 @@ fn build_ui(mtm: MainThreadMarker, root: &RootView, bridge: &Bridge) -> Ui {
 
     let title = label(mtm, "", &system_font(22.0, WEIGHT_BOLD), 1.0);
     add_text_shadow(&title);
+    let episode = label(mtm, "", &system_font(15.0, WEIGHT_MEDIUM), 0.78);
+    add_text_shadow(&episode);
+    episode.setHidden(true);
 
     let spinner = NSProgressIndicator::new(mtm);
     spinner.setStyle(NSProgressIndicatorStyle::Spinning);
@@ -477,6 +475,7 @@ fn build_ui(mtm: MainThreadMarker, root: &RootView, bridge: &Bridge) -> Ui {
         container.addSubview(&p.outer);
     }
     container.addSubview(&title);
+    container.addSubview(&episode);
     let preview = ScrubPreview::new(mtm);
     container.addSubview(&preview.view);
     root.addSubview(&spinner);
@@ -516,6 +515,7 @@ fn build_ui(mtm: MainThreadMarker, root: &RootView, bridge: &Bridge) -> Ui {
         audio_button,
         speed_button,
         title,
+        episode,
         elapsed,
         remaining,
         scrubber,
@@ -544,13 +544,6 @@ impl Controller {
 
         let (window, root, video_view, layer) = build_window(mtm, &bridge);
         let ui = build_ui(mtm, &root, &bridge);
-        let study_view = StudyView::new(mtm);
-        study_view.setHidden(true);
-        root.addSubview_positioned_relativeTo(
-            &study_view,
-            objc2_app_kit::NSWindowOrderingMode::Below,
-            Some(&ui.container),
-        );
         window.center();
         window.makeKeyAndOrderFront(None);
         window.makeFirstResponder(Some(&root));
@@ -573,9 +566,7 @@ impl Controller {
             root,
             video_view,
             ui,
-            study_view,
-            learning: RefCell::new(Learning::default()),
-            speech: RefCell::new(speech_subs::SpeechSubs::default()),
+            translation: RefCell::new(SubtitleTranslation::default()),
             plugins_menu,
             now_playing,
             state: RefCell::new(State {
@@ -598,9 +589,6 @@ impl Controller {
         });
 
         controller.populate_plugins_menu();
-        if controller.settings.borrow().study {
-            controller.ensure_dictionary();
-        }
         unsafe { controller.mpv.set_wakeup_callback(on_mpv_wakeup, ptr::null_mut()) };
         controller.layout();
         if controller.opts.floating {
@@ -676,7 +664,6 @@ impl Controller {
                 }
             }
             Event::StartFile => {
-                self.stop_speech();
                 self.state.borrow_mut().started = true;
                 self.set_buffering(true);
                 self.thumbs.set_source(None);
@@ -716,7 +703,6 @@ impl Controller {
         self.add_external_tracks();
         self.thumbs.set_source(self.thumbnail_source());
         self.load_chapters();
-        self.speech_file_loaded();
         if let Some(msg) = &self.opts.term_playing_msg {
             let text = self.mpv.expand_text(msg).unwrap_or_else(|| msg.clone());
             let mut out = std::io::stdout().lock();
@@ -737,7 +723,7 @@ impl Controller {
     }
 
     fn property_changed(&self, id: u64, value: Value) {
-        if self.learning_property(id, &value) {
+        if self.translation_property(id, &value) {
             return;
         }
         match id {
@@ -760,12 +746,12 @@ impl Controller {
                 self.refresh_time();
             }
             PROP_TITLE => {
-                let title = value.as_str().unwrap_or("").to_owned();
-                let shown = if title.is_empty() { "Vega".to_owned() } else { title.clone() };
-                self.ui.title.setStringValue(&NSString::from_str(&shown));
-                self.window.setTitle(&NSString::from_str(&shown));
-                self.state.borrow_mut().title = title;
-                self.update_now_playing();
+                self.state.borrow_mut().title = value.as_str().unwrap_or("").to_owned();
+                self.refresh_title();
+            }
+            PROP_ANIME => {
+                self.state.borrow_mut().show = show_info(value.as_str().unwrap_or(""));
+                self.refresh_title();
             }
             PROP_VOLUME => {
                 self.state.borrow_mut().volume = value.as_f64().unwrap_or(100.0);
@@ -856,11 +842,37 @@ impl Controller {
         self.sleep_guard.borrow_mut().set_active(active);
     }
 
+    /// Shows "Serial Experiments Lain" with "Episode 3 · Psyche" under it
+    /// when the Anime plugin knows the show; else mpv's media title.
+    fn refresh_title(&self) {
+        let (main, line) = {
+            let s = self.state.borrow();
+            match &s.show {
+                Some(show) => (show.title.clone(), show.line()),
+                None if s.title.is_empty() => ("Vega".to_owned(), None),
+                None => (s.title.clone(), None),
+            }
+        };
+        self.ui.title.setStringValue(&NSString::from_str(&main));
+        self.ui.episode.setStringValue(&NSString::from_str(line.as_deref().unwrap_or("")));
+        let previewing = self.state.borrow().preview_time.is_some();
+        self.ui.episode.setHidden(line.is_none() || previewing);
+        let full = match &line {
+            Some(l) => format!("{main} — {l}"),
+            None => main,
+        };
+        self.window.setTitle(&NSString::from_str(&full));
+        self.state.borrow_mut().display_title = full;
+        self.layout();
+        self.update_now_playing();
+    }
+
     fn update_now_playing(&self) {
         let Some(np) = &self.now_playing else { return };
         let (title, duration, speed, paused, loaded) = {
             let s = self.state.borrow();
-            (s.title.clone(), s.duration, s.speed, s.paused, s.loaded_any)
+            let title = if s.display_title.is_empty() { s.title.clone() } else { s.display_title.clone() };
+            (title, s.duration, s.speed, s.paused, s.loaded_any)
         };
         if !loaded {
             return;
@@ -946,8 +958,7 @@ impl Controller {
     }
 
     pub fn layout(&self) {
-        self.layout_transcript();
-        let b = self.video_bounds();
+        let b = self.root.bounds();
         let (w, h) = (b.size.width, b.size.height);
         self.video_view.setFrame(b);
         self.ui.container.setFrame(b);
@@ -1006,7 +1017,13 @@ impl Controller {
             v.setFrame(rect(4.0 + SLOT * i as f64, 0.0, SLOT, SLOT));
         }
 
-        ui.title.setFrame(rect(MARGIN + 2.0, br_y - 2.0, w - MARGIN * 2.0 - br_w - 24.0, 32.0));
+        let title_w = w - MARGIN * 2.0 - br_w - 24.0;
+        if ui.episode.isHidden() {
+            ui.title.setFrame(rect(MARGIN + 2.0, br_y - 2.0, title_w, 32.0));
+        } else {
+            ui.title.setFrame(rect(MARGIN + 2.0, br_y - 24.0, title_w, 32.0));
+            ui.episode.setFrame(rect(MARGIN + 2.0, br_y + 10.0, title_w, 22.0));
+        }
 
         let (cx, cy) = ((w / 2.0).round(), (h / 2.0).round());
         let gap = 112.0;
@@ -1039,7 +1056,6 @@ impl Controller {
         if resized {
             self.relayout_overlay();
         }
-        self.layout_study();
     }
 
     fn touch(&self) {
@@ -1414,6 +1430,7 @@ impl Controller {
         }
         // The card covers the title's spot, as on Apple TV.
         self.ui.title.setHidden(true);
+        self.ui.episode.setHidden(true);
         self.ui.preview.layout(&PreviewLayout {
             anchor_x: self.ui.scrubber.x_in(&self.ui.container, time / duration),
             bar_top: self.ui.scrub_panel.outer.frame().origin.y,
@@ -1429,6 +1446,7 @@ impl Controller {
             self.ui.preview.hide();
             self.thumbs.end_hover();
             self.ui.title.setHidden(false);
+            self.ui.episode.setHidden(self.state.borrow().show.is_none());
         }
     }
 
@@ -1502,6 +1520,8 @@ impl Controller {
         let count = self.mpv.get_i64("track-list/count").unwrap_or(0);
         let mut any_selected = false;
         let mut items = Vec::new();
+        let mut names = Vec::new();
+        let mut tracks = Vec::new();
         for i in 0..count {
             let p = |field: &str| format!("track-list/{i}/{field}");
             if self.mpv.get_string(&p("type")).as_deref() != Some(kind) {
@@ -1510,19 +1530,30 @@ impl Controller {
             let id = self.mpv.get_i64(&p("id")).unwrap_or(0) as isize;
             let selected = self.mpv.get_bool(&p("selected")).unwrap_or(false);
             any_selected |= selected;
-            let lang = self.mpv.get_string(&p("lang")).unwrap_or_default();
-            let title = self.mpv.get_string(&p("title")).unwrap_or_default();
-            let external = self.mpv.get_bool(&p("external")).unwrap_or(false);
-            let mut name = match (lang.is_empty(), title.is_empty()) {
-                (false, false) => format!("{} — {}", lang.to_uppercase(), title),
-                (false, true) => lang.to_uppercase(),
-                (true, false) => title,
-                (true, true) => trf(T::Track, &id.to_string()),
-            };
-            if external {
-                name.push_str(&format!(" ({})", tr(T::External)));
+            let file = self.mpv.get_string(&p("external-filename")).filter(|f| !f.is_empty());
+            let mut lang = self.mpv.get_string(&p("lang")).unwrap_or_default();
+            if crate::translate::short_language(&lang).is_empty() {
+                lang = match (kind, &file) {
+                    ("sub", Some(f)) => self.file_language(f).unwrap_or_default(),
+                    ("audio", _) => self.guessed_audio_language().unwrap_or_default(),
+                    _ => String::new(),
+                };
             }
-            items.push(self.menu_item(&name, action, id, selected));
+            let title = self.mpv.get_string(&p("title")).unwrap_or_default();
+            names.push(track_name(&lang, &title, file.as_deref(), names.len() + 1));
+            tracks.push((id, selected));
+        }
+        for (i, name) in names.iter().enumerate() {
+            // Two tracks in the same language: number them.
+            let same = names.iter().filter(|n| *n == name).count();
+            let label = if same > 1 {
+                let k = names[..=i].iter().filter(|n| *n == name).count();
+                format!("{name} {k}")
+            } else {
+                name.clone()
+            };
+            let (id, selected) = tracks[i];
+            items.push(self.menu_item(&label, action, id, selected));
         }
         if kind == "sub" {
             menu.addItem(&self.menu_item(tr(T::Off), action, 0, !any_selected));
@@ -1539,6 +1570,24 @@ impl Controller {
             self.append_subtitle_tools(&menu);
         }
         self.popup(&menu, anchor);
+    }
+
+    /// Streams often leave the audio track's language out. For anime the
+    /// Anime plugin knows the show's original language; a dub says so in its
+    /// title or address, so this only answers when nothing mentions one.
+    fn guessed_audio_language(&self) -> Option<String> {
+        let audio_tracks = (0..self.mpv.get_i64("track-list/count").unwrap_or(0))
+            .filter(|i| self.mpv.get_string(&format!("track-list/{i}/type")).as_deref() == Some("audio"))
+            .count();
+        if audio_tracks != 1 {
+            return None;
+        }
+        let names = [self.mpv.get_string("media-title"), self.mpv.get_string("path")];
+        if names.iter().flatten().any(|n| n.to_lowercase().contains("dub")) {
+            return None;
+        }
+        let info = user_data_json(&self.mpv.get_string("user-data/vega/anime")?)?;
+        info.get("language").and_then(|l| l.as_str()).filter(|l| !l.is_empty()).map(str::to_owned)
     }
 
     pub fn show_speed_menu(&self, anchor: Option<&NSView>) {
@@ -1849,7 +1898,6 @@ impl Controller {
             Some(ActionKind::DownloadUpdate) => self.download_update(),
             Some(ActionKind::RestartToUpdate) => self.restart_to_update(),
             Some(ActionKind::OpenSettings(tab)) => self.show_settings_tab(tab),
-            Some(ActionKind::GenerateJapanese) => self.generate_japanese(),
             None => {}
         }
     }
@@ -1862,8 +1910,6 @@ impl Controller {
             }
             s.shutting_down = true;
         }
-        self.close_word_card(false);
-        self.speech.borrow_mut().stop_now();
         self.window.orderOut(None);
         self.mpv.clear_wakeup_callback();
         self.mpv.set_bool("mute", true);
@@ -1979,19 +2025,8 @@ impl Controller {
         menu.addItem(&NSMenuItem::separatorItem(self.mtm));
         menu.addItem(&self.menu_item(tr(T::LoadSubtitle), action, SUB_LOAD_FILE, false));
         menu.addItem(&NSMenuItem::separatorItem(self.mtm));
-        let (study, translating) = {
-            let s = self.settings.borrow();
-            (s.study, s.translate != crate::settings::TranslateMode::Off)
-        };
-        menu.addItem(&self.menu_item(tr(T::SpeechSubtitles), action, SUB_SPEECH, self.speech_active()));
-        if let Some(status) = self.speech_status() {
-            let line = self.menu_item(&format!("    {status}"), action, 0, false);
-            line.setEnabled(false);
-            menu.addItem(&line);
-        }
+        let translating = self.settings.borrow().translate != crate::settings::TranslateMode::Off;
         menu.addItem(&self.menu_item(tr(T::TranslateSubtitles), action, SUB_TRANSLATE, translating));
-        menu.addItem(&self.menu_item(tr(T::StudyLine), action, SUB_STUDY, study));
-        menu.addItem(&self.menu_item(tr(T::Transcript), action, SUB_TRANSCRIPT, self.transcript_open()));
     }
 
     pub fn subtitle_action(&self, tag: isize) {
@@ -2001,10 +2036,7 @@ impl Controller {
             SUB_DELAY_LESS => self.command(&["add", "sub-delay", "-0.1"]),
             SUB_DELAY_MORE => self.command(&["add", "sub-delay", "0.1"]),
             SUB_DELAY_RESET => self.mpv.set_f64("sub-delay", 0.0),
-            SUB_STUDY => self.toggle_study(),
             SUB_TRANSLATE => self.toggle_translate(),
-            SUB_SPEECH => self.toggle_speech(),
-            SUB_TRANSCRIPT => self.toggle_transcript(),
             SUB_LOAD_FILE => {
                 let panel = NSOpenPanel::openPanel(self.mtm);
                 panel.setAllowsMultipleSelection(false);
@@ -2124,7 +2156,7 @@ impl Controller {
         if previous.deepl_key != next.deepl_key {
             self.check_deepl_key(next.deepl_key.clone());
         }
-        self.apply_learning_settings(&previous);
+        self.apply_translation_settings(&previous);
     }
 
     /// Checks a DeepL key in the background and shows the answer under it.
@@ -2297,6 +2329,70 @@ fn chapter_at(chapters: &[(f64, String)], time: f64) -> &str {
     chapters.iter().rev().find(|(start, _)| *start <= time).map_or("", |(_, title)| title.as_str())
 }
 
+/// A recognized show, from the Anime plugin's `user-data/vega/anime`.
+#[derive(Debug, Clone, PartialEq)]
+struct ShowInfo {
+    title: String,
+    episode: Option<u32>,
+    episode_title: Option<String>,
+}
+
+impl ShowInfo {
+    /// "Episode 3 · Psyche", "Episode 3", or the episode's name alone.
+    fn line(&self) -> Option<String> {
+        let number = self.episode.map(|n| trf(T::EpisodeN, &n.to_string()));
+        match (number, self.episode_title.as_deref().filter(|t| !t.is_empty())) {
+            (Some(n), Some(t)) => Some(format!("{n} · {t}")),
+            (Some(n), None) => Some(n),
+            (None, Some(t)) => Some(t.to_owned()),
+            (None, None) => None,
+        }
+    }
+}
+
+/// Reads a JSON object a plugin stored in `user-data`. Observed as a string,
+/// mpv hands it over JSON-quoted, so a string is unwrapped once more.
+fn user_data_json(text: &str) -> Option<serde_json::Value> {
+    match serde_json::from_str(text).ok()? {
+        serde_json::Value::String(inner) => serde_json::from_str(&inner).ok(),
+        v => Some(v),
+    }
+}
+
+fn show_info(json: &str) -> Option<ShowInfo> {
+    let v = user_data_json(json)?;
+    let title = v.get("title")?.as_str()?.trim().to_owned();
+    if title.is_empty() {
+        return None;
+    }
+    Some(ShowInfo {
+        title,
+        episode: v.get("episode").and_then(|e| e.as_u64()).map(|e| e as u32),
+        episode_title: v.get("episode_title").and_then(|t| t.as_str()).map(str::to_owned),
+    })
+}
+
+/// What the track menus call a track: its language ("English"), with the
+/// track's own title when it adds something ("English — Signs & Songs"). A
+/// file name is no title: external tracks get one from mpv.
+fn track_name(lang: &str, title: &str, file: Option<&str>, n: usize) -> String {
+    let base_name = file.map(|f| f.rsplit(['/', '\\']).next().unwrap_or(f).split(['?', '#']).next().unwrap_or(""));
+    let looks_like_file = |t: &str| {
+        let lower = t.to_ascii_lowercase();
+        Some(t) == base_name || [".vtt", ".srt", ".ass", ".ssa", ".sub", ".m3u8"].iter().any(|e| lower.ends_with(e))
+    };
+    let title = title.trim();
+    let title = (!title.is_empty() && !looks_like_file(title)).then_some(title);
+    match (crate::i18n::language_name(lang), title) {
+        (Some(language), Some(t)) if !t.to_lowercase().contains(&language.to_lowercase()) => {
+            format!("{language} — {t}")
+        }
+        (Some(language), _) => language,
+        (None, Some(t)) => t.to_owned(),
+        (None, None) => trf(T::Track, &n.to_string()),
+    }
+}
+
 /// The preview frame's size in points: `width` wide at the video's aspect,
 /// narrower for portrait video so it never gets taller than 3/4 of `width`.
 fn preview_frame_size(width: f64, aspect: f64) -> (f64, f64) {
@@ -2357,7 +2453,33 @@ fn animate_alpha(view: &NSView, alpha: f64) {
 
 #[cfg(test)]
 mod tests {
-    use super::{chapter_at, format_time, preview_frame_size};
+    use super::{chapter_at, format_time, preview_frame_size, show_info, track_name};
+
+    #[test]
+    fn show_line() {
+        crate::i18n::set_language("en");
+        let show = show_info(r#"{"title":"Serial Experiments Lain","episode":3,"episode_title":"Psyche"}"#).unwrap();
+        assert_eq!(show.title, "Serial Experiments Lain");
+        assert_eq!(show.line().as_deref(), Some("Episode 3 · Psyche"));
+        let show = show_info(r#"{"title":"Lain","episode":3}"#).unwrap();
+        assert_eq!(show.line().as_deref(), Some("Episode 3"));
+        assert!(show_info("").is_none());
+        let quoted = serde_json::to_string(r#"{"title":"Lain","episode":3}"#).unwrap();
+        assert_eq!(show_info(&quoted).unwrap().title, "Lain");
+    }
+
+    #[test]
+    fn tracks_are_named_by_language() {
+        crate::i18n::set_language("en");
+        assert_eq!(track_name("jpn", "", None, 1), "Japanese");
+        assert_eq!(track_name("en", "Signs & Songs", None, 1), "English — Signs & Songs");
+        assert_eq!(track_name("eng", "English", None, 1), "English");
+        assert_eq!(track_name("pt-BR", "", None, 1), "Portuguese (Brazil)");
+        let file = Some("https://cdn.example/378y35gaydnds9e5.vtt");
+        assert_eq!(track_name("en", "378y35gaydnds9e5.vtt", file, 1), "English");
+        assert_eq!(track_name("", "378y35gaydnds9e5.vtt", file, 2), "Track 2");
+        assert_eq!(track_name("und", "Commentary", None, 1), "Commentary");
+    }
 
     #[test]
     fn source_resolution_drawable() {

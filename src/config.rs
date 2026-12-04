@@ -84,6 +84,11 @@ fn bundled_plugins_dir() -> Option<PathBuf> {
 /// one the user edited (left alone).
 pub const BUNDLED_LIST: &str = ".bundled";
 
+/// Bundled plugins that were merged into another: (old, into, option renames).
+/// An untouched installed copy is removed and its saved options carried over.
+type Retired = (&'static str, &'static str, &'static [(&'static str, &'static str)]);
+const RETIRED: &[Retired] = &[("chapter-skip", "anime", &[("auto", "skip_auto"), ("seconds", "skip_seconds")])];
+
 pub fn install_bundled_plugins(bundled: &Path, plugins_dir: &Path) -> io::Result<()> {
     let list = plugins_dir.join(BUNDLED_LIST);
     let mut offered: Vec<(String, Option<u64>)> = match fs::read_to_string(&list) {
@@ -142,6 +147,7 @@ pub fn install_bundled_plugins(bundled: &Path, plugins_dir: &Path) -> io::Result
             }
         }
     }
+    retire_plugins(bundled, plugins_dir, &offered)?;
     if offered != original || !list.exists() {
         offered.sort();
         let text: String = offered
@@ -152,6 +158,40 @@ pub fn install_bundled_plugins(bundled: &Path, plugins_dir: &Path) -> io::Result
             })
             .collect();
         fs::write(list, text)?;
+    }
+    Ok(())
+}
+
+fn retire_plugins(bundled: &Path, plugins_dir: &Path, offered: &[(String, Option<u64>)]) -> io::Result<()> {
+    for (old, into, renames) in RETIRED {
+        let target = plugins_dir.join(old);
+        if bundled.join(old).exists() {
+            continue; // Still shipped by this build.
+        }
+        let Some((_, recorded)) = offered.iter().find(|(n, _)| n == old) else { continue };
+        if !target.is_dir() {
+            continue;
+        }
+        let installed = fingerprint(&target)?;
+        match recorded {
+            // Edited by the user: theirs to keep.
+            Some(fp) if *fp != installed => continue,
+            Some(_) => {}
+            // Installed before fingerprints were recorded: keep a backup.
+            None => {
+                let backup = plugins_dir.with_file_name("plugin-backups").join(old);
+                let _ = fs::remove_dir_all(&backup);
+                copy_tree(&target, &backup)?;
+            }
+        }
+        if let Some(config_dir) = plugins_dir.parent() {
+            for (key, value) in read_script_opts(config_dir, old) {
+                if let Some((_, new_key)) = renames.iter().find(|(k, _)| *k == key) {
+                    write_script_opt(config_dir, into, new_key, &value)?;
+                }
+            }
+        }
+        fs::remove_dir_all(&target)?;
     }
     Ok(())
 }
@@ -290,6 +330,8 @@ pub struct PluginOption {
     /// A web page with a button next to the field, e.g. where to get an API key.
     pub link: String,
     pub link_label: String,
+    /// Heading the option is grouped under on the Extensions tab.
+    pub section: String,
 }
 
 impl PluginOption {
@@ -302,6 +344,7 @@ impl PluginOption {
             default: String::new(),
             link: String::new(),
             link_label: String::new(),
+            section: String::new(),
         }
     }
 }
@@ -374,6 +417,7 @@ pub fn parse_manifest(text: &str, fallback_id: &str) -> PluginManifest {
                     "default" => o.default = unquote(raw),
                     "link" => o.link = unquote(raw),
                     "link_label" => o.link_label = unquote(raw),
+                    "section" => o.section = unquote(raw),
                     _ => {}
                 }
             }
@@ -566,6 +610,25 @@ mod tests {
         fs::remove_dir_all(user.join("anime")).unwrap();
         install_bundled_plugins(&bundled, &user).unwrap();
         assert!(!user.join("anime").exists());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn merged_plugins_are_retired() {
+        let root = std::env::temp_dir().join(format!("vega-retire-{}", std::process::id()));
+        let (bundled, user) = (root.join("bundled"), root.join("plugins"));
+        for p in ["anime", "chapter-skip"] {
+            fs::create_dir_all(bundled.join(p)).unwrap();
+            fs::write(bundled.join(p).join("main.lua"), "-- v1").unwrap();
+        }
+        fs::create_dir_all(&user).unwrap();
+        install_bundled_plugins(&bundled, &user).unwrap();
+        write_script_opt(&root, "chapter-skip", "auto", "yes").unwrap();
+        // The next version merges chapter-skip into anime.
+        fs::remove_dir_all(bundled.join("chapter-skip")).unwrap();
+        install_bundled_plugins(&bundled, &user).unwrap();
+        assert!(!user.join("chapter-skip").exists());
+        assert!(read_script_opts(&root, "anime").contains(&("skip_auto".to_owned(), "yes".to_owned())));
         let _ = fs::remove_dir_all(&root);
     }
 

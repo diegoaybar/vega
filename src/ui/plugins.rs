@@ -30,7 +30,7 @@ pub enum PluginRequest {
     Controls {
         visible: bool,
     },
-    /// Opens Settings at a tab: `general`, `subtitles`, `learning` or
+    /// Opens Settings at a tab: `general`, `subtitles`, `translation` or
     /// `extensions`, which takes an extension id to show.
     Settings {
         tab: String,

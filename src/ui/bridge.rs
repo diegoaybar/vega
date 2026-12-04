@@ -2,8 +2,7 @@ use objc2::rc::{Allocated, Retained};
 use objc2::runtime::{AnyObject, NSObject, NSObjectProtocol, ProtocolObject};
 use objc2::{define_class, msg_send, ClassType, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
-    NSApplication, NSApplicationDelegate, NSEvent, NSMenuItem, NSPopoverDelegate, NSResponder, NSTrackingArea, NSView,
-    NSWindowDelegate,
+    NSApplication, NSApplicationDelegate, NSEvent, NSMenuItem, NSResponder, NSTrackingArea, NSView, NSWindowDelegate,
 };
 use objc2_foundation::{NSArray, NSNotification, NSPoint, NSRect, NSSize, NSString, NSURL};
 
@@ -83,64 +82,17 @@ define_class!(
         }
     }
 
-    unsafe impl NSPopoverDelegate for Bridge {
-        #[unsafe(method(popoverDidClose:))]
-        fn popover_did_close(&self, _n: &NSNotification) {
-            with_controller(|c| c.study_popover_closed());
-        }
-    }
 
     impl Bridge {
-        #[unsafe(method(studyLookUp:))]
-        fn study_look_up(&self, _sender: Option<&AnyObject>) {
-            with_controller(|c| c.study_look_up());
-        }
 
-        #[unsafe(method(studyCardTab:))]
-        fn study_card_tab(&self, _sender: Option<&AnyObject>) {
-            with_controller(|c| c.study_card_tab());
-        }
 
-        #[unsafe(method(toggleTranscript:))]
-        fn toggle_transcript(&self, _sender: Option<&AnyObject>) {
-            with_controller(|c| c.toggle_transcript());
-        }
 
-        #[unsafe(method(studyWordStatus:))]
-        fn study_word_status(&self, _sender: Option<&AnyObject>) {
-            with_controller(|c| c.study_word_status());
-        }
 
-        #[unsafe(method(showReview:))]
-        fn show_review(&self, _sender: Option<&AnyObject>) {
-            with_controller(|c| c.show_review());
-        }
 
-        #[unsafe(method(reviewReveal:))]
-        fn review_reveal(&self, _sender: Option<&AnyObject>) {
-            with_controller(|c| c.review_reveal());
-        }
 
-        #[unsafe(method(reviewAnswer:))]
-        fn review_answer(&self, sender: &objc2_app_kit::NSButton) {
-            let tag = sender.tag();
-            with_controller(|c| c.review_answer(tag));
-        }
 
-        #[unsafe(method(reviewAll:))]
-        fn review_all(&self, _sender: Option<&AnyObject>) {
-            with_controller(|c| c.review_all());
-        }
 
-        #[unsafe(method(exportAnki:))]
-        fn export_anki(&self, _sender: Option<&AnyObject>) {
-            with_controller(|c| c.export_anki());
-        }
 
-        #[unsafe(method(studyCopy:))]
-        fn study_copy(&self, _sender: Option<&AnyObject>) {
-            with_controller(|c| c.study_copy());
-        }
 
         #[unsafe(method(togglePlay:))]
         fn toggle_play(&self, _sender: Option<&AnyObject>) {

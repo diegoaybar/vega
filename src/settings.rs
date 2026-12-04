@@ -26,14 +26,6 @@ pub struct Settings {
     /// Who translates subtitles: Apple on this Mac, or DeepL with the user's key.
     pub translate_provider: Provider,
     pub deepl_key: String,
-    pub study: bool,
-    pub study_script: StudyScript,
-    pub study_pause: bool,
-    /// Generate subtitles from speech for videos that have none.
-    pub speech_subs: bool,
-    /// Spoken language to recognize: "auto" (the audio track's) or a code
-    /// from `speech::SPEECH_LANGUAGES`.
-    pub speech_language: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -51,32 +43,6 @@ impl TranslateMode {
             TranslateMode::Off => "off",
             TranslateMode::Replace => "show",
             TranslateMode::Both => "both",
-        }
-    }
-
-    fn parse(v: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|m| m.key() == v)
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum StudyScript {
-    Furigana,
-    FuriganaRomaji,
-    Kana,
-    Romaji,
-}
-
-impl StudyScript {
-    pub const ALL: [StudyScript; 4] =
-        [StudyScript::Furigana, StudyScript::FuriganaRomaji, StudyScript::Kana, StudyScript::Romaji];
-
-    fn key(self) -> &'static str {
-        match self {
-            StudyScript::Furigana => "furigana",
-            StudyScript::FuriganaRomaji => "furigana-romaji",
-            StudyScript::Kana => "kana",
-            StudyScript::Romaji => "romaji",
         }
     }
 
@@ -130,11 +96,6 @@ impl Default for Settings {
             translate_to: "auto".into(),
             translate_provider: Provider::Apple,
             deepl_key: String::new(),
-            study: false,
-            study_script: StudyScript::Furigana,
-            study_pause: true,
-            speech_subs: false,
-            speech_language: "auto".into(),
         }
     }
 }
@@ -221,11 +182,6 @@ impl Settings {
                 "translate-to" if !value.is_empty() => s.translate_to = value.to_owned(),
                 "translator" => s.translate_provider = Provider::parse(value).unwrap_or(s.translate_provider),
                 "deepl-key" => s.deepl_key = value.to_owned(),
-                "study" => s.study = parse_bool(value).unwrap_or(s.study),
-                "study-script" => s.study_script = StudyScript::parse(value).unwrap_or(s.study_script),
-                "study-pause" => s.study_pause = parse_bool(value).unwrap_or(s.study_pause),
-                "speech-subtitles" => s.speech_subs = parse_bool(value).unwrap_or(s.speech_subs),
-                "speech-language" if !value.is_empty() => s.speech_language = value.to_owned(),
                 _ => {}
             }
         }
@@ -238,8 +194,7 @@ impl Settings {
              language={}\nquality={}\nhdr={}\nauto-update={}\nclick-to-pause={}\n\
              audio-languages={}\nsub-font={}\nsub-size={}\nsub-color={}\n\
              sub-outline={}\nsub-background={}\nsub-bold={}\nsub-position={}\nsub-override-ass={}\n\
-             translate={}\ntranslate-to={}\ntranslator={}\ndeepl-key={}\nstudy={}\nstudy-script={}\nstudy-pause={}\n\
-             speech-subtitles={}\nspeech-language={}\n",
+             translate={}\ntranslate-to={}\ntranslator={}\ndeepl-key={}\n",
             self.language,
             quality_key(self.quality),
             yes_no(self.hdr),
@@ -258,11 +213,6 @@ impl Settings {
             self.translate_to,
             self.translate_provider.key(),
             self.deepl_key.trim(),
-            yes_no(self.study),
-            self.study_script.key(),
-            yes_no(self.study_pause),
-            yes_no(self.speech_subs),
-            self.speech_language,
         )
     }
 
@@ -314,11 +264,6 @@ mod tests {
             translate_to: "zh-Hans".into(),
             translate_provider: Provider::DeepL,
             deepl_key: "abc:fx".into(),
-            study: true,
-            study_script: StudyScript::Romaji,
-            study_pause: false,
-            speech_subs: true,
-            speech_language: "ja".into(),
             ..Default::default()
         };
         assert_eq!(Settings::parse(&s.serialize()), s);

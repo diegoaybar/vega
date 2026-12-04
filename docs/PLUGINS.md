@@ -20,8 +20,8 @@ Plain mpv scripts also work without a manifest if you put them in
 ## plugin.toml
 
 ```toml
-id = "chapter-skip"
-name = "Chapter Skip"
+id = "skipper"
+name = "Skipper"
 version = "1.0"
 author = "you"
 description = "Shows a Skip Intro button on opening chapters"
@@ -36,6 +36,7 @@ Each `[options.<key>]` table adds a field for the plugin on the
 
 ```toml
 [options.auto]
+section = "Skipping"     # optional: groups options under a heading
 type = "bool"            # text (default), secret, bool or choice
 label = "Skip automatically"
 help = "Skips openings, endings and recaps without asking."
@@ -60,7 +61,7 @@ callback to apply changes made while a video is playing:
 
 ```lua
 local opts = { auto = false, seconds = 10, api_key = "" }
-require("mp.options").read_options(opts, "chapter-skip", function() end)
+require("mp.options").read_options(opts, "skipper", function() end)
 ```
 
 The Extensions tab also has the **Enabled** checkbox, which takes effect on
@@ -82,7 +83,7 @@ unused.
 | `vega menu-add <id> <title> <command>` | add an item to the **Plugins** menu |
 | `vega menu-remove <id>` | remove it |
 | `vega controls show\|hide` | show or hide the player controls |
-| `vega settings general\|subtitles\|learning` | open Settings at that tab |
+| `vega settings general\|subtitles\|translation\|extensions` | open Settings at that tab |
 | `vega settings extensions <id>` | open Settings › Extensions at a plugin's settings |
 
 `<command>` is any mpv input command, run with `mpv_command_string`. To call
@@ -103,7 +104,6 @@ mp.commandv("script-message", "vega", "button-add", "hello", "hand.wave",
 | --- | --- |
 | `user-data/vega/version` | Vega version |
 | `user-data/vega/controls-visible` | `yes` / `no`, observable |
-| `user-data/vega/study` | `yes` while the Japanese study line is on |
 | `user-data/vega/cache-dir` | a folder plugins may write downloads to |
 | `user-data/vega/exe` | path of the Vega binary (for helpers such as `vega discord-ipc`) |
 | `user-data/vega/anime` | set by the anime plugin: JSON with `title`, `anilist_id`, `mal_id`, `episode`, `episodes`, `url`, `cover` (AniList cover image URL); empty while unknown, observable |
@@ -124,11 +124,17 @@ vega --vega-plugins=no file.mkv   # run once without plugins
 
 ### Bundled plugins
 
-* `chapter-skip`: Skip Intro / Skip Credits buttons for named chapters.
 * `anime`: matches the file name against AniList, shows a toast with the
-  series and episode, adds Opening/Ending/Recap chapters from AniSkip when the
-  file has none, and publishes the show in `user-data/vega/anime`. Script
-  messages: `open-anilist`, `show-info`.
+  series and episode, looks up the episode's title on Jikan, adds
+  Opening/Ending/Recap chapters from AniSkip when the file has none, shows
+  Skip Intro / Skip Credits on such chapters in any video (or skips them),
+  and can mark episodes watched on AniList. It publishes the show in
+  `user-data/vega/anime` (`title`, `episode`, `episode_title`, `episodes`,
+  `cover`, `url`, `anilist_id`, `mal_id`, `language`), which Vega's title,
+  the audio menu and the Discord plugin read. Script messages:
+  `open-anilist`, `show-info`, `skip`, `toggle-auto-skip`. It replaces the
+  former `chapter-skip` plugin; an untouched installed copy of that one is
+  removed and its settings carried over.
 * `discord`: Discord Rich Presence. Off by default; see below.
 
 Bundled plugins are installed once; deleting one keeps it deleted.
@@ -137,7 +143,7 @@ Bundled plugins are installed once; deleting one keeps it deleted.
 
 The `discord` plugin shows what you watch on your Discord profile:
 "Watching <application name>", then the title (the AniList title when the
-anime plugin recognized the show), "Episode 3 of 28", the time left, and the
+anime plugin recognized the show), "Episode 3 · <episode title>", the time left, and the
 AniList cover with a **View on AniList** button. When paused the time is
 replaced by "Paused". The presence is cleared when Vega quits.
 
@@ -167,11 +173,7 @@ most one update every 2 s and exiting, which clears the presence, when Vega
 does. If Discord isn't running it retries every 15 s. Plain mpv has no
 `user-data/vega/exe`, so there the plugin does nothing.
 
-The bundled example is `plugins/chapter-skip`. Install it with:
-
-```sh
-cp -R plugins/chapter-skip ~/.config/vega/plugins/
-```
+The bundled `plugins/anime` is a fuller example.
 
 ## Bundled plugins and updates
 

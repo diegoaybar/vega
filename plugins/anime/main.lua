@@ -1,22 +1,26 @@
--- Anime: identifies the show on AniList, adds Opening/Ending chapters from
--- AniSkip (so Chapter Skip can offer Skip Intro / Skip Credits), and
--- publishes the show for other plugins in user-data/vega/anime.
+-- Anime: recognizes the show on AniList and publishes it in
+-- user-data/vega/anime (Vega's title, Discord and the audio menu read it),
+-- looks up the episode's title, adds Opening/Ending chapters from AniSkip,
+-- offers Skip Intro / Skip Credits on such chapters in any video, and can
+-- mark episodes watched on the user's AniList.
 --
--- Options (Settings › Extensions › Anime, saved in ~/.config/vega/script-opts/anime.conf):
---   chapters=yes       add OP/ED chapters from AniSkip
---   announce=yes       show a toast with the show and episode
+-- Options: Settings › Extensions › Anime, saved in ~/.config/vega/script-opts/anime.conf.
 
 local mp = require "mp"
 local utils = require "mp.utils"
 local options = require "mp.options"
 
 local opts = {
-    chapters = true,
     announce = true,
+    chapters = true,
+    skip_auto = false,
+    skip_seconds = 10,
+    anilist_sync = false,
+    anilist_token = "",
 }
 
 local name = mp.get_script_name()
-local current = nil -- { key, show, episode, media, chapters_done }
+local current = nil -- { key, show, episode, media, episode_title, chapters_done, synced }
 
 local function vega(...)
     mp.commandv("script-message", "vega", ...)
@@ -116,30 +120,40 @@ end
 -- AniList
 ------------------------------------------------------------------------------
 
-local ANILIST_QUERY = [[
+local ANILIST = "https://graphql.anilist.co"
+
+local SEARCH = [[
 query ($search: String) {
   Page(perPage: 1) {
     media(search: $search, type: ANIME, sort: SEARCH_MATCH) {
-      id idMal episodes format status seasonYear averageScore siteUrl
+      id idMal episodes countryOfOrigin averageScore siteUrl
       title { romaji english native }
       coverImage { large }
       nextAiringEpisode { episode timeUntilAiring }
+      streamingEpisodes { title }
     }
   }
 }]]
 
-local function anilist_search(show, callback)
-    local body = utils.format_json({ query = ANILIST_QUERY, variables = { search = show } })
-    get_json({
+-- Runs a GraphQL query. With `token`, it goes in a header read from stdin so
+-- it never shows up in the process list or mpv's log.
+local function anilist(query, variables, token, callback)
+    local args = {
         "-X", "POST",
         "-H", "Content-Type: application/json",
         "-H", "Accept: application/json",
-        "--data", body,
-        "https://graphql.anilist.co",
-    }, function(data)
-        local media = data and data.data and data.data.Page and data.data.Page.media
-        callback(media and media[1] or nil)
-    end)
+        "--data", utils.format_json({ query = query, variables = variables }),
+    }
+    local stdin = nil
+    if token then
+        args[#args + 1] = "-H"
+        args[#args + 1] = "@-"
+        stdin = "Authorization: Bearer " .. token .. "\n"
+    end
+    args[#args + 1] = ANILIST
+    curl(args, function(body)
+        callback(body and utils.parse_json(body) or nil)
+    end, stdin)
 end
 
 local function display_title(media)
@@ -147,27 +161,69 @@ local function display_title(media)
     return t.english or t.romaji or t.native or "?"
 end
 
-local function announce(media, episode)
+-- The show's original language, for naming an audio track that doesn't say.
+local ORIGIN_LANGUAGE = { JP = "ja", CN = "zh", KR = "ko", TW = "zh" }
+
+local function publish(state)
+    local media = state.media
+    mp.set_property("user-data/vega/anime", utils.format_json({
+        anilist_id = media.id,
+        mal_id = media.idMal,
+        title = display_title(media),
+        episode = state.episode,
+        episode_title = state.episode_title,
+        episodes = media.episodes,
+        url = media.siteUrl,
+        cover = media.coverImage and media.coverImage.large or nil,
+        language = ORIGIN_LANGUAGE[media.countryOfOrigin or ""],
+    }))
+end
+
+local function announce(state)
     if not opts.announce then
         return
     end
+    local media = state.media
     local parts = { display_title(media) }
-    if episode then
-        if media.episodes then
-            parts[#parts + 1] = string.format("Ep %d/%d", episode, media.episodes)
-        else
-            parts[#parts + 1] = string.format("Ep %d", episode)
-        end
+    if state.episode then
+        parts[#parts + 1] = "Episode " .. state.episode
     end
     if media.averageScore then
         parts[#parts + 1] = string.format("★ %d%%", media.averageScore)
     end
     local nxt = media.nextAiringEpisode
     if nxt and nxt.timeUntilAiring then
-        local days = math.floor(nxt.timeUntilAiring / 86400)
-        parts[#parts + 1] = string.format("ep %d in %dd", nxt.episode, days)
+        parts[#parts + 1] = string.format("episode %d in %d days", nxt.episode, math.floor(nxt.timeUntilAiring / 86400))
     end
     vega("toast", table.concat(parts, "  ·  "), "4")
+end
+
+-- The episode's own title ("Psyche"): AniList lists it for streamed shows
+-- as "Episode 3 - Psyche"; otherwise ask Jikan, MyAnimeList's public API.
+local function fetch_episode_title(state)
+    if not state.episode then
+        return
+    end
+    for _, e in ipairs(state.media.streamingEpisodes or {}) do
+        local n, title = (e.title or ""):match("^[Ee]pisode%s+(%d+)%s*[%-–—:]%s*(.+)$")
+        if tonumber(n) == state.episode and title then
+            state.episode_title = title
+            publish(state)
+            return
+        end
+    end
+    if not state.media.idMal then
+        return
+    end
+    local url = string.format("https://api.jikan.moe/v4/anime/%d/episodes/%d", state.media.idMal, state.episode)
+    get_json({ url }, function(data)
+        local title = data and data.data and data.data.title
+        if current ~= state or type(title) ~= "string" or title == "" then
+            return
+        end
+        state.episode_title = title
+        publish(state)
+    end)
 end
 
 ------------------------------------------------------------------------------
@@ -183,8 +239,7 @@ local SKIP_TITLES = {
 }
 
 local function apply_chapters(results, duration)
-    local existing = mp.get_property_number("chapter-list/count", 0)
-    if existing > 0 then
+    if mp.get_property_number("chapter-list/count", 0) > 0 then
         log("file already has chapters, keeping them")
         return
     end
@@ -231,13 +286,118 @@ local function fetch_chapters(state)
         state.media.idMal, state.episode, math.floor(duration)
     )
     get_json({ url }, function(data)
-        if current ~= state then
-            return
-        end
-        if data and data.found and data.results then
+        if current == state and data and data.found and data.results then
             apply_chapters(data.results, duration)
         end
     end)
+end
+
+------------------------------------------------------------------------------
+-- Skip Intro / Skip Credits, for any video with such chapters
+------------------------------------------------------------------------------
+
+local SKIPPABLE = { "^op$", "^op ", "opening", "^intro", "^avant", "^ed$", "^ed ", "ending", "credits", "preview", "^recap" }
+
+local function skip_label(title)
+    local t = (title or ""):lower()
+    for _, pattern in ipairs(SKIPPABLE) do
+        if t:find(pattern) then
+            if t:find("recap") then
+                return "Skip Recap"
+            elseif t:find("^ed") or t:find("ending") or t:find("credits") or t:find("preview") then
+                return "Skip Credits"
+            end
+            return "Skip Intro"
+        end
+    end
+    return nil
+end
+
+local function skip()
+    mp.commandv("add", "chapter", 1)
+end
+
+local function on_chapter(_, index)
+    if index == nil or index < 0 then
+        vega("action-hide")
+        return
+    end
+    local title = mp.get_property("chapter-list/" .. index .. "/title")
+    local label = skip_label(title)
+    if not label then
+        vega("action-hide")
+    elseif opts.skip_auto then
+        skip()
+        vega("toast", "Skipped " .. title, "2")
+    else
+        vega("action-show", label, "script-message-to " .. name .. " skip", tostring(opts.skip_seconds))
+    end
+end
+
+------------------------------------------------------------------------------
+-- AniList sync
+------------------------------------------------------------------------------
+
+local ENTRY = [[
+query ($id: Int) {
+  Media(id: $id) { episodes mediaListEntry { progress status } }
+}]]
+
+local SAVE = [[
+mutation ($id: Int, $progress: Int, $status: MediaListStatus) {
+  SaveMediaListEntry(mediaId: $id, progress: $progress, status: $status) { progress status }
+}]]
+
+local function token()
+    local t = (opts.anilist_token or ""):gsub("%s+", "")
+    return t ~= "" and t or nil
+end
+
+-- Marks the current episode watched, unless the list is already past it.
+local function sync(state)
+    local auth = token()
+    if not opts.anilist_sync or not auth or state.synced or not state.media or not state.episode then
+        return
+    end
+    state.synced = true
+    anilist(ENTRY, { id = state.media.id }, auth, function(data)
+        local media = data and data.data and data.data.Media
+        if not media then
+            local unauthorized = data and data.errors and data.errors[1] and (data.errors[1].status == 401 or data.errors[1].status == 400)
+            vega("toast", unauthorized and "AniList didn't accept the token. Sign in again in Settings › Extensions › Anime." or "Couldn't reach AniList", "5")
+            return
+        end
+        local entry = media.mediaListEntry or {}
+        if (entry.progress or 0) >= state.episode then
+            return
+        end
+        local status = "CURRENT"
+        if media.episodes and state.episode >= media.episodes then
+            status = "COMPLETED"
+        elseif entry.status == "REPEATING" then
+            status = "REPEATING"
+        end
+        anilist(SAVE, { id = state.media.id, progress = state.episode, status = status }, auth, function(result)
+            if result and result.data and result.data.SaveMediaListEntry then
+                vega("toast", string.format("AniList: episode %d marked watched", state.episode), "3")
+            else
+                state.synced = false
+                vega("toast", "AniList didn't save the episode", "4")
+            end
+        end)
+    end)
+end
+
+local function check_progress()
+    local state = current
+    if not state or state.synced or not opts.anilist_sync then
+        return
+    end
+    local pos = mp.get_property_number("time-pos", 0)
+    local duration = mp.get_property_number("duration", 0)
+    if duration > 300 and pos / duration >= 0.85 then
+        sync(state)
+    end
 end
 
 ------------------------------------------------------------------------------
@@ -245,8 +405,7 @@ end
 ------------------------------------------------------------------------------
 
 local function identify()
-    local title = mp.get_property("media-title", "")
-    local show, episode = parse_title(title)
+    local show, episode = parse_title(mp.get_property("media-title", ""))
     if not show or show == "" then
         show, episode = parse_title(mp.get_property("filename", ""))
     end
@@ -260,7 +419,9 @@ local function identify()
     local state = { key = key, show = show, episode = episode }
     current = state
     log(string.format("looking up '%s' episode %s", show, tostring(episode)))
-    anilist_search(show, function(media)
+    anilist(SEARCH, { search = show }, nil, function(data)
+        local media = data and data.data and data.data.Page and data.data.Page.media
+        media = media and media[1]
         if current ~= state then
             return
         end
@@ -269,19 +430,14 @@ local function identify()
             return
         end
         state.media = media
-        mp.set_property("user-data/vega/anime", utils.format_json({
-            anilist_id = media.id,
-            mal_id = media.idMal,
-            title = display_title(media),
-            episode = episode,
-            episodes = media.episodes,
-            url = media.siteUrl,
-            cover = media.coverImage and media.coverImage.large or nil,
-        }))
-        announce(media, episode)
+        publish(state)
+        announce(state)
         fetch_chapters(state)
+        fetch_episode_title(state)
     end)
 end
+
+options.read_options(opts, "anime", function() end)
 
 mp.register_event("file-loaded", function()
     current = nil
@@ -295,7 +451,16 @@ mp.observe_property("duration", "number", function(_, duration)
     end
 end)
 
-options.read_options(opts, "anime", function() end)
+mp.observe_property("chapter", "number", on_chapter)
+mp.add_periodic_timer(15, check_progress)
+mp.register_event("end-file", check_progress)
+
+mp.register_script_message("skip", skip)
+
+mp.register_script_message("toggle-auto-skip", function()
+    opts.skip_auto = not opts.skip_auto
+    vega("toast", opts.skip_auto and "Auto-skip on" or "Auto-skip off", "2")
+end)
 
 mp.register_script_message("open-anilist", function()
     if current and current.media and current.media.siteUrl then
@@ -305,7 +470,7 @@ end)
 
 mp.register_script_message("show-info", function()
     if current and current.media then
-        announce(current.media, current.episode)
+        announce(current)
     else
         vega("toast", "Not recognized as anime", "2")
     end
@@ -313,3 +478,4 @@ end)
 
 vega("menu-add", "anime-info", "Anime Info", "script-message-to " .. name .. " show-info")
 vega("menu-add", "anime-open", "Open on AniList", "script-message-to " .. name .. " open-anilist")
+vega("menu-add", "anime-auto-skip", "Toggle Auto-Skip", "script-message-to " .. name .. " toggle-auto-skip")

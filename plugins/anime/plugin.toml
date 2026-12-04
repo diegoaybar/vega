@@ -1,15 +1,46 @@
 id = "anime"
 name = "Anime"
-version = "1.1"
+version = "2.0"
 author = "Vega"
-description = "Recognizes anime with AniList and adds Opening/Ending chapters from AniSkip"
-
-[options.chapters]
-type = "bool"
-label = "Add Opening/Ending chapters from AniSkip"
-default = true
+description = "Recognizes anime with AniList: shows the episode and its title, skips openings and endings, and can mark episodes watched on your AniList."
 
 [options.announce]
+section = "Show"
 type = "bool"
 label = "Show the title and episode when a show starts"
 default = true
+
+[options.chapters]
+section = "Skipping"
+type = "bool"
+label = "Add Opening and Ending chapters from AniSkip"
+default = true
+
+[options.skip_auto]
+section = "Skipping"
+type = "bool"
+label = "Skip them automatically"
+help = "Openings, endings and recaps. When off, a Skip Intro or Skip Credits button appears instead, in any video with such chapters."
+default = false
+
+[options.skip_seconds]
+section = "Skipping"
+type = "choice"
+label = "Show the Skip button for"
+choices = ["5", "10", "15", "30"]
+default = "10"
+
+[options.anilist_sync]
+section = "AniList"
+type = "bool"
+label = "Mark episodes watched on AniList"
+help = "Updates your list when about 85% of an episode has played."
+default = false
+
+[options.anilist_token]
+section = "AniList"
+type = "secret"
+label = "AniList token"
+help = "Click Sign In, approve Vega, then copy the token AniList shows and paste it here. It stays on this Mac."
+link = "https://anilist.co/api/v2/oauth/authorize?client_id=ANILIST_CLIENT_ID&response_type=token"
+link_label = "Sign In to AniList…"

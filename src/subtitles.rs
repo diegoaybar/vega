@@ -1,6 +1,6 @@
-//! Reads a whole subtitle file (SRT, WebVTT or ASS/SSA) into timed lines, for
-//! the transcript panel. mpv only exposes the line on screen, so the panel
-//! reads the external file the track came from.
+//! Reads a whole subtitle file (SRT, WebVTT or ASS/SSA) into timed lines.
+//! mpv only exposes the line on screen, so translating ahead of playback and
+//! naming a track by its language read the external file the track came from.
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Cue {

@@ -24,11 +24,10 @@ fn main() {
     build_swift_bridge();
 }
 
-/// Compiles swift/*.swift into a static library. Apple's Translation and
-/// SpeechAnalyzer frameworks are Swift-only, so this is the one piece of Vega
-/// not in Rust.
+/// Compiles swift/Translate.swift into a static library. Apple's Translation
+/// framework is Swift-only, so this is the one piece of Vega not in Rust.
 fn build_swift_bridge() {
-    let sources = ["swift/Translate.swift", "swift/Speech.swift"];
+    let sources = ["swift/Translate.swift"];
     for source in sources {
         println!("cargo:rerun-if-changed={source}");
     }
@@ -60,7 +59,7 @@ fn build_swift_bridge() {
         println!("cargo:rustc-link-search=native={sdk}/usr/lib/swift");
     }
     println!("cargo:rustc-link-arg=-Wl,-rpath,/usr/lib/swift");
-    for framework in ["Translation", "NaturalLanguage", "Speech", "AVFoundation", "CoreMedia", "Foundation"] {
+    for framework in ["Translation", "NaturalLanguage", "Foundation"] {
         println!("cargo:rustc-link-lib=framework={framework}");
     }
 }

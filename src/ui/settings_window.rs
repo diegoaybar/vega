@@ -11,11 +11,8 @@ use objc2_foundation::NSString;
 use crate::config::{OptionKind, Plugin, Quality};
 use crate::deepl::{self, KeyStatus};
 use crate::i18n::{tr, trf, LANGUAGES, T};
-use crate::settings::{
-    normalize_color, Provider, Settings, StudyScript, TranslateMode, SUB_FONTS, TRANSLATE_LANGUAGES,
-};
-use crate::speech::SPEECH_LANGUAGES;
-use crate::ui::widgets::{rect, system_font, PassView, WEIGHT_REGULAR};
+use crate::settings::{normalize_color, Provider, Settings, TranslateMode, SUB_FONTS, TRANSLATE_LANGUAGES};
+use crate::ui::widgets::{rect, system_font, PassView, WEIGHT_BOLD, WEIGHT_REGULAR};
 
 const WIDTH: f64 = 560.0;
 const HEIGHT: f64 = 660.0;
@@ -29,7 +26,6 @@ pub enum SettingsTab {
     General,
     Subtitles,
     Translation,
-    Learning,
     /// The Extensions tab, showing the extension with this id (or the first).
     Extensions(String),
 }
@@ -40,7 +36,6 @@ impl SettingsTab {
         match name.trim().to_ascii_lowercase().as_str() {
             "subtitles" | "subs" => SettingsTab::Subtitles,
             "translation" | "translate" | "deepl" => SettingsTab::Translation,
-            "learning" | "study" | "japanese" => SettingsTab::Learning,
             "extensions" | "extension" | "plugins" | "plugin" => SettingsTab::Extensions(extension.trim().to_owned()),
             _ => SettingsTab::General,
         }
@@ -101,12 +96,6 @@ pub struct SettingsWindow {
     translator: Retained<NSPopUpButton>,
     deepl_key: Retained<NSTextField>,
     deepl_status: Retained<NSTextField>,
-    study: Retained<NSButton>,
-    study_script: Retained<NSPopUpButton>,
-    study_pause: Retained<NSButton>,
-    speech_subs: Retained<NSButton>,
-    speech_language: Retained<NSPopUpButton>,
-    speech_status: Retained<NSTextField>,
     restart_note: Retained<NSTextField>,
     update_status: Retained<NSTextField>,
     extension_popup: Option<Retained<NSPopUpButton>>,
@@ -220,6 +209,16 @@ impl<'a> Form<'a> {
         connect(&field, self.target, self.action);
         self.place(&field, 260.0, 24.0);
         field
+    }
+
+    /// A bold heading that starts a group of options.
+    fn section(&mut self, title: &str) {
+        self.y += 6.0;
+        let field = NSTextField::labelWithString(&NSString::from_str(title), self.mtm);
+        field.setFont(Some(&system_font(13.0, WEIGHT_BOLD)));
+        field.setFrame(rect(24.0, self.y, WIDTH - 48.0, 18.0));
+        self.view.addSubview(&field);
+        self.y += 26.0;
     }
 
     fn note(&mut self, text: &str) -> Retained<NSTextField> {
@@ -339,16 +338,6 @@ impl SettingsWindow {
         let sub_background = subs.checkbox(tr(T::BackgroundBox), s.sub_background);
         let sub_override = subs.checkbox(tr(T::OverrideAss), s.sub_override_ass);
 
-        subs.y += 8.0;
-        let speech_subs = subs.checkbox(tr(T::SpeechSubtitles), s.speech_subs);
-        let mut speech_items: Vec<&str> = vec![tr(T::Automatic)];
-        speech_items.extend(SPEECH_LANGUAGES.iter().map(|(_, name)| *name));
-        let speech_index =
-            SPEECH_LANGUAGES.iter().position(|(c, _)| *c == s.speech_language).map(|i| i + 1).unwrap_or(0);
-        let speech_language = subs.popup(tr(T::SpeechLanguage), &speech_items, speech_index);
-        subs.paragraph(tr(T::SpeechHint), 3);
-        let speech_status = subs.note("");
-
         let mut links = Vec::new();
         let mut trans = Form::new(mtm, target);
         let translate_items = [tr(T::TranslateOff), tr(T::TranslateReplace), tr(T::TranslateBoth)];
@@ -374,22 +363,13 @@ impl SettingsWindow {
         links.push(deepl::ACCOUNT_URL.to_owned());
         trans.paragraph(tr(T::DeepLKeyHint), 4);
 
-        let mut learn = Form::new(mtm, target);
-        let study = learn.checkbox(tr(T::StudyLine), s.study);
-        let script_items = [tr(T::ScriptFurigana), tr(T::ScriptFuriganaRomaji), tr(T::ScriptKana), tr(T::ScriptRomaji)];
-        let script_index = StudyScript::ALL.iter().position(|m| *m == s.study_script).unwrap_or(0);
-        let study_script = learn.popup(tr(T::StudyScript), &script_items, script_index);
-        let study_pause = learn.checkbox(tr(T::PauseOnLookup), s.study_pause);
-        learn.y += 8.0;
-        learn.paragraph(tr(T::StudySources), 5);
+        let (ext_view, extension_popup, extensions, height) = extensions_tab(mtm, target, plugins, &values, &mut links);
+        window.setContentSize(objc2_foundation::NSSize::new(WIDTH, height));
 
-        let (ext_view, extension_popup, extensions) = extensions_tab(mtm, target, plugins, &values, &mut links);
-
-        let tabs = NSTabView::initWithFrame(NSTabView::alloc(mtm), rect(0.0, 0.0, WIDTH, HEIGHT));
+        let tabs = NSTabView::initWithFrame(NSTabView::alloc(mtm), rect(0.0, 0.0, WIDTH, height));
         tab(&tabs, tr(T::General), &general.view);
         tab(&tabs, tr(T::Subtitles), &subs.view);
         tab(&tabs, tr(T::TranslationTab), &trans.view);
-        tab(&tabs, tr(T::Learning), &learn.view);
         tab(&tabs, tr(T::Extensions), &ext_view);
         window.setContentView(Some(&tabs));
         window.center();
@@ -416,12 +396,6 @@ impl SettingsWindow {
             translator,
             deepl_key,
             deepl_status,
-            study,
-            study_script,
-            study_pause,
-            speech_subs,
-            speech_language,
-            speech_status,
             restart_note,
             update_status,
             extension_popup,
@@ -432,15 +406,9 @@ impl SettingsWindow {
     }
 
     /// Mirrors changes made from the subtitle menu.
-    pub fn sync_learning(&self, s: &Settings) {
+    pub fn sync_translation(&self, s: &Settings) {
         let translate = TranslateMode::ALL.iter().position(|m| *m == s.translate).unwrap_or(0);
         self.translate.selectItemAtIndex(translate as isize);
-        self.study.setState(s.study.into());
-        self.speech_subs.setState(s.speech_subs.into());
-    }
-
-    pub fn set_speech_status(&self, text: &str) {
-        self.speech_status.setStringValue(&NSString::from_str(text));
     }
 
     pub fn set_deepl_status(&self, status: &KeyStatus) {
@@ -467,12 +435,11 @@ impl SettingsWindow {
             SettingsTab::General => 0,
             SettingsTab::Subtitles => 1,
             SettingsTab::Translation => 2,
-            SettingsTab::Learning => 3,
             SettingsTab::Extensions(id) => {
                 if let Some(i) = self.extensions.iter().position(|e| e.id == *id || e.script == *id) {
                     self.show_extension(i);
                 }
-                4
+                3
             }
         };
         self.tabs.selectTabViewItemAtIndex(index);
@@ -583,19 +550,6 @@ impl SettingsWindow {
                 .copied()
                 .unwrap_or(Provider::Apple),
             deepl_key: self.deepl_key.stringValue().to_string().trim().to_owned(),
-            study: on(&self.study),
-            study_script: StudyScript::ALL
-                .get(self.study_script.indexOfSelectedItem().max(0) as usize)
-                .copied()
-                .unwrap_or(StudyScript::Furigana),
-            study_pause: on(&self.study_pause),
-            speech_subs: on(&self.speech_subs),
-            speech_language: match self.speech_language.indexOfSelectedItem() {
-                i if i <= 0 => "auto".to_owned(),
-                i => {
-                    SPEECH_LANGUAGES.get(i as usize - 1).map(|(c, _)| (*c).to_owned()).unwrap_or_else(|| "auto".into())
-                }
-            },
         }
     }
 }
@@ -609,18 +563,19 @@ fn extensions_tab(
     plugins: &[Plugin],
     values: &impl Fn(&Plugin, &str) -> Option<String>,
     links: &mut Vec<String>,
-) -> (Retained<PassView>, Option<Retained<NSPopUpButton>>, Vec<ExtensionPage>) {
+) -> (Retained<PassView>, Option<Retained<NSPopUpButton>>, Vec<ExtensionPage>, f64) {
     let mut head = Form::with_action(mtm, target, sel!(extensionSelected:));
     head.y = 20.0;
     if plugins.is_empty() {
         head.paragraph(tr(T::NoPlugins), 1);
         head.button(tr(T::OpenPluginsFolder), sel!(openPluginsFolder:), 200.0);
-        return (head.view, None, Vec::new());
+        return (head.view, None, Vec::new(), HEIGHT);
     }
     let names: Vec<&str> = plugins.iter().map(|p| p.manifest.name.as_str()).collect();
     let popup = head.popup(tr(T::Extension), &names, 0);
     let top = head.y + 6.0;
-    let page_height = HEIGHT - top - 110.0;
+    // Pages are as tall as the tallest one needs, and the window grows to fit.
+    let mut page_height = HEIGHT - top - 110.0;
 
     let mut pages = Vec::new();
     for (i, plugin) in plugins.iter().enumerate() {
@@ -646,7 +601,12 @@ fn extensions_tab(
         form.y += 8.0;
 
         let mut fields = Vec::new();
+        let mut section = "";
         for o in &m.options {
+            if !o.section.is_empty() && o.section != section {
+                section = &o.section;
+                form.section(section);
+            }
             let value = values(plugin, &o.key).unwrap_or_else(|| o.default.clone());
             let control = match &o.kind {
                 OptionKind::Bool => {
@@ -685,7 +645,7 @@ fn extensions_tab(
                 }
             }
         }
-        form.view.setFrame(rect(0.0, top, WIDTH, page_height));
+        page_height = page_height.max(form.y + 8.0);
         form.view.setHidden(i != 0);
         head.view.addSubview(&form.view);
         pages.push(ExtensionPage {
@@ -699,7 +659,10 @@ fn extensions_tab(
             fields,
         });
     }
+    for page in &pages {
+        page.view.setFrame(rect(0.0, top, WIDTH, page_height));
+    }
     head.y = top + page_height + 8.0;
     head.button(tr(T::OpenPluginsFolder), sel!(openPluginsFolder:), 200.0);
-    (head.view, Some(popup), pages)
+    (head.view, Some(popup), pages, top + page_height + 110.0)
 }
