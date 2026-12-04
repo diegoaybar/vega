@@ -2033,6 +2033,8 @@ impl Controller {
                 crate::config::script_opt(&config_dir, &crate::config::script_name(p), key)
             });
             *self.settings_window.borrow_mut() = Some(window);
+            let key = self.settings.borrow().deepl_key.clone();
+            self.check_deepl_key(key);
         }
         if let Some(w) = self.settings_window.borrow().as_ref() {
             w.set_update_status(&self.update_status_text());
@@ -2119,7 +2121,35 @@ impl Controller {
         if previous.hdr != next.hdr {
             self.update_hdr();
         }
+        if previous.deepl_key != next.deepl_key {
+            self.check_deepl_key(next.deepl_key.clone());
+        }
         self.apply_learning_settings(&previous);
+    }
+
+    /// Checks a DeepL key in the background and shows the answer under it.
+    fn check_deepl_key(&self, key: String) {
+        let status =
+            if key.trim().is_empty() { crate::deepl::KeyStatus::Empty } else { crate::deepl::KeyStatus::Checking };
+        if let Some(w) = self.settings_window.borrow().as_ref() {
+            w.set_deepl_status(&status);
+        }
+        if status == crate::deepl::KeyStatus::Empty {
+            return;
+        }
+        std::thread::spawn(move || {
+            let status = crate::deepl::check(&key);
+            crate::sys::main_async(move || {
+                crate::ui::with_controller(|c| {
+                    // Only if the key wasn't changed again meanwhile.
+                    if c.settings.borrow().deepl_key == key {
+                        if let Some(w) = c.settings_window.borrow().as_ref() {
+                            w.set_deepl_status(&status);
+                        }
+                    }
+                })
+            });
+        });
     }
 
     pub fn start_update_check(&self) {

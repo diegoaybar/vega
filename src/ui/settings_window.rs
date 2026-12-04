@@ -9,8 +9,11 @@ use objc2_app_kit::{
 use objc2_foundation::NSString;
 
 use crate::config::{OptionKind, Plugin, Quality};
-use crate::i18n::{tr, LANGUAGES, T};
-use crate::settings::{normalize_color, Settings, StudyScript, TranslateMode, SUB_FONTS, TRANSLATE_LANGUAGES};
+use crate::deepl::{self, KeyStatus};
+use crate::i18n::{tr, trf, LANGUAGES, T};
+use crate::settings::{
+    normalize_color, Provider, Settings, StudyScript, TranslateMode, SUB_FONTS, TRANSLATE_LANGUAGES,
+};
 use crate::speech::SPEECH_LANGUAGES;
 use crate::ui::widgets::{rect, system_font, PassView, WEIGHT_REGULAR};
 
@@ -25,6 +28,7 @@ const QUALITIES: [Quality; 3] = [Quality::Efficient, Quality::Balanced, Quality:
 pub enum SettingsTab {
     General,
     Subtitles,
+    Translation,
     Learning,
     /// The Extensions tab, showing the extension with this id (or the first).
     Extensions(String),
@@ -34,7 +38,8 @@ impl SettingsTab {
     /// `name` is the tab; `extension` picks an extension on the Extensions tab.
     pub fn parse(name: &str, extension: &str) -> SettingsTab {
         match name.trim().to_ascii_lowercase().as_str() {
-            "subtitles" | "subs" | "translation" => SettingsTab::Subtitles,
+            "subtitles" | "subs" => SettingsTab::Subtitles,
+            "translation" | "translate" | "deepl" => SettingsTab::Translation,
             "learning" | "study" | "japanese" => SettingsTab::Learning,
             "extensions" | "extension" | "plugins" | "plugin" => SettingsTab::Extensions(extension.trim().to_owned()),
             _ => SettingsTab::General,
@@ -93,6 +98,9 @@ pub struct SettingsWindow {
     sub_override: Retained<NSButton>,
     translate: Retained<NSPopUpButton>,
     translate_to: Retained<NSPopUpButton>,
+    translator: Retained<NSPopUpButton>,
+    deepl_key: Retained<NSTextField>,
+    deepl_status: Retained<NSTextField>,
     study: Retained<NSButton>,
     study_script: Retained<NSPopUpButton>,
     study_pause: Retained<NSButton>,
@@ -225,6 +233,19 @@ impl<'a> Form<'a> {
     }
 }
 
+/// 500000 → "500,000".
+fn thousands(n: u64) -> String {
+    let digits = n.to_string();
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
+}
+
 fn connect(control: &objc2_app_kit::NSControl, target: &AnyObject, action: Sel) {
     unsafe {
         control.setTarget(Some(target));
@@ -319,16 +340,6 @@ impl SettingsWindow {
         let sub_override = subs.checkbox(tr(T::OverrideAss), s.sub_override_ass);
 
         subs.y += 8.0;
-        let translate_items = [tr(T::TranslateOff), tr(T::TranslateReplace), tr(T::TranslateBoth)];
-        let translate_index = TranslateMode::ALL.iter().position(|m| *m == s.translate).unwrap_or(0);
-        let translate = subs.popup(tr(T::TranslateSubtitles), &translate_items, translate_index);
-        let mut target_items: Vec<&str> = vec![tr(T::Automatic)];
-        target_items.extend(TRANSLATE_LANGUAGES.iter().map(|(_, name)| *name));
-        let target_index =
-            TRANSLATE_LANGUAGES.iter().position(|(c, _)| *c == s.translate_to).map(|i| i + 1).unwrap_or(0);
-        let translate_to = subs.popup(tr(T::TranslateTo), &target_items, target_index);
-        subs.note(tr(T::TranslationHint));
-        subs.y += 8.0;
         let speech_subs = subs.checkbox(tr(T::SpeechSubtitles), s.speech_subs);
         let mut speech_items: Vec<&str> = vec![tr(T::Automatic)];
         speech_items.extend(SPEECH_LANGUAGES.iter().map(|(_, name)| *name));
@@ -337,6 +348,31 @@ impl SettingsWindow {
         let speech_language = subs.popup(tr(T::SpeechLanguage), &speech_items, speech_index);
         subs.paragraph(tr(T::SpeechHint), 3);
         let speech_status = subs.note("");
+
+        let mut links = Vec::new();
+        let mut trans = Form::new(mtm, target);
+        let translate_items = [tr(T::TranslateOff), tr(T::TranslateReplace), tr(T::TranslateBoth)];
+        let translate_index = TranslateMode::ALL.iter().position(|m| *m == s.translate).unwrap_or(0);
+        let translate = trans.popup(tr(T::TranslateSubtitles), &translate_items, translate_index);
+        let mut target_items: Vec<&str> = vec![tr(T::Automatic)];
+        target_items.extend(TRANSLATE_LANGUAGES.iter().map(|(_, name)| *name));
+        let target_index =
+            TRANSLATE_LANGUAGES.iter().position(|(c, _)| *c == s.translate_to).map(|i| i + 1).unwrap_or(0);
+        let translate_to = trans.popup(tr(T::TranslateTo), &target_items, target_index);
+        trans.y += 8.0;
+        let translator_items = [tr(T::TranslatorApple), tr(T::TranslatorDeepL)];
+        let translator_index = Provider::ALL.iter().position(|p| *p == s.translate_provider).unwrap_or(0);
+        let translator = trans.popup(tr(T::Translator), &translator_items, translator_index);
+        trans.paragraph(tr(T::TranslationHint), 3);
+        trans.y += 8.0;
+        let deepl_key = trans.secret(tr(T::DeepLKey), &s.deepl_key);
+        deepl_key.setPlaceholderString(Some(&NSString::from_str("xxxxxxxx-xxxx-…:fx")));
+        let deepl_status = trans.note("");
+        deepl_status.setSelectable(true);
+        let get_key = trans.button(tr(T::DeepLGetKey), sel!(openExtensionLink:), 200.0);
+        get_key.setTag(links.len() as isize);
+        links.push(deepl::ACCOUNT_URL.to_owned());
+        trans.paragraph(tr(T::DeepLKeyHint), 4);
 
         let mut learn = Form::new(mtm, target);
         let study = learn.checkbox(tr(T::StudyLine), s.study);
@@ -347,12 +383,12 @@ impl SettingsWindow {
         learn.y += 8.0;
         learn.paragraph(tr(T::StudySources), 5);
 
-        let mut links = Vec::new();
         let (ext_view, extension_popup, extensions) = extensions_tab(mtm, target, plugins, &values, &mut links);
 
         let tabs = NSTabView::initWithFrame(NSTabView::alloc(mtm), rect(0.0, 0.0, WIDTH, HEIGHT));
         tab(&tabs, tr(T::General), &general.view);
         tab(&tabs, tr(T::Subtitles), &subs.view);
+        tab(&tabs, tr(T::TranslationTab), &trans.view);
         tab(&tabs, tr(T::Learning), &learn.view);
         tab(&tabs, tr(T::Extensions), &ext_view);
         window.setContentView(Some(&tabs));
@@ -377,6 +413,9 @@ impl SettingsWindow {
             sub_override,
             translate,
             translate_to,
+            translator,
+            deepl_key,
+            deepl_status,
             study,
             study_script,
             study_pause,
@@ -404,6 +443,21 @@ impl SettingsWindow {
         self.speech_status.setStringValue(&NSString::from_str(text));
     }
 
+    pub fn set_deepl_status(&self, status: &KeyStatus) {
+        let (text, color) = match status {
+            KeyStatus::Empty => (String::new(), NSColor::secondaryLabelColor()),
+            KeyStatus::Checking => (tr(T::DeepLKeyChecking).to_owned(), NSColor::secondaryLabelColor()),
+            KeyStatus::Valid { used, limit } => (
+                trf(T::DeepLKeyWorks, &format!("{} / {}", thousands(*used), thousands(*limit))),
+                NSColor::systemGreenColor(),
+            ),
+            KeyStatus::Rejected => (tr(T::DeepLKeyRejected).to_owned(), NSColor::systemRedColor()),
+            KeyStatus::Unreachable(e) => (format!("{} ({e})", tr(T::DeepLOffline)), NSColor::systemOrangeColor()),
+        };
+        self.deepl_status.setStringValue(&NSString::from_str(&text));
+        self.deepl_status.setTextColor(Some(&color));
+    }
+
     pub fn set_update_status(&self, text: &str) {
         self.update_status.setStringValue(&NSString::from_str(text));
     }
@@ -412,12 +466,13 @@ impl SettingsWindow {
         let index = match tab {
             SettingsTab::General => 0,
             SettingsTab::Subtitles => 1,
-            SettingsTab::Learning => 2,
+            SettingsTab::Translation => 2,
+            SettingsTab::Learning => 3,
             SettingsTab::Extensions(id) => {
                 if let Some(i) = self.extensions.iter().position(|e| e.id == *id || e.script == *id) {
                     self.show_extension(i);
                 }
-                3
+                4
             }
         };
         self.tabs.selectTabViewItemAtIndex(index);
@@ -523,6 +578,11 @@ impl SettingsWindow {
                     .map(|(c, _)| (*c).to_owned())
                     .unwrap_or_else(|| "auto".into()),
             },
+            translate_provider: Provider::ALL
+                .get(self.translator.indexOfSelectedItem().max(0) as usize)
+                .copied()
+                .unwrap_or(Provider::Apple),
+            deepl_key: self.deepl_key.stringValue().to_string().trim().to_owned(),
             study: on(&self.study),
             study_script: StudyScript::ALL
                 .get(self.study_script.indexOfSelectedItem().max(0) as usize)

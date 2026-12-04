@@ -45,9 +45,11 @@
 * **Subtitles.** External subtitle and audio URLs load automatically, with a
   menu for size and delay, an option to add a subtitle file, and a full style
   editor in Settings.
-* **Translated subtitles.** Apple's on-device Translation (macOS 26+) can
-  replace the subtitle or show the translation under the original. Nothing
-  leaves the Mac.
+* **Translated subtitles.** Replace the subtitle or show the translation
+  under the original. Apple translates on the Mac, offline (macOS 26+); or
+  paste a free DeepL API key for more natural translations that read the
+  surrounding lines for context. Subtitle files are translated ahead of
+  playback and kept on disk, so watching again is instant.
 * **Subtitles from speech.** When a video has no subtitles in the language
   you want, Vega listens on this Mac (macOS 26) and writes them ahead of
   playback.
@@ -65,7 +67,7 @@
 * **HDR.** PQ and HLG video is shown in EDR on displays that support it, and
   tone-mapped everywhere else.
 * **Settings window** (⌘,): language, quality preset, HDR, subtitle style,
-  preferred languages, translation and study options, updates.
+  preferred languages, translator and DeepL key, study options, updates.
 * **7 languages:** English, Español, Português, Français, Deutsch, 日本語, 简体中文.
 * **Updates itself** from GitHub Releases, and tells you which version you're
   on and whether it's the newest.

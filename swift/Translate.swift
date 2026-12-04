@@ -134,3 +134,16 @@ public func vegaTranslationReset() {
     guard #available(macOS 26.0, *) else { return }
     Task.detached { await Translator.shared.forget() }
 }
+
+/// The dominant language of `text` as a BCP 47 code, or NULL. Free the
+/// result with `vega_free_string`.
+@_cdecl("vega_detect_language")
+public func vegaDetectLanguage(_ text: UnsafePointer<CChar>) -> UnsafeMutablePointer<CChar>? {
+    guard let code = detectLanguage(String(cString: text)) else { return nil }
+    return strdup(code)
+}
+
+@_cdecl("vega_free_string")
+public func vegaFreeString(_ s: UnsafeMutablePointer<CChar>?) {
+    free(s)
+}

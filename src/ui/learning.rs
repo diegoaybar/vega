@@ -13,16 +13,20 @@ use objc2_app_kit::NSPasteboard;
 use objc2_foundation::{NSLocale, NSString, NSURL};
 
 use super::{ActionKind, Controller};
+use crate::deepl;
 use crate::i18n::{tr, trf, T};
 use crate::japanese::dict::{self, Dictionary};
 use crate::japanese::romaji::has_japanese;
 use crate::japanese::romaji::is_kanji;
 use crate::japanese::tokenize::tokenize;
 use crate::mpv::Value;
+use crate::settings::Provider;
 use crate::settings::{Settings, TranslateMode};
 use crate::sys::main_async;
 use crate::translate::{self, Outcome};
+use crate::translation::{self, norm, Event, Failure};
 use crate::ui::review::{ReviewWindow, ANSWER_AGAIN, ANSWER_GOOD};
+use crate::ui::settings_window::SettingsTab;
 use crate::ui::study::StudyView;
 use crate::ui::transcript::{TranscriptPanel, PANEL_W};
 use crate::ui::wordcard::{Card, LineTranslation, WordPopover};
@@ -76,8 +80,20 @@ pub struct Learning {
     overlay: Option<String>,
     overlay_lines: usize,
     pending: Option<String>,
-    /// Translation can't work right now (no pack / old macOS); show originals.
+    /// Translation can't work for this track (no pack / old macOS); show originals.
     translate_blocked: bool,
+    /// Translates the whole track ahead of playback when it comes from a file or URL.
+    read_ahead: Option<translation::ReadAhead>,
+    /// What the read-ahead was started for; when it changes, it starts over.
+    read_ahead_key: String,
+    /// The track's language: from its metadata, or worked out from many lines.
+    track_language: String,
+    /// Lines seen so far, to work out the language of a track with no file.
+    seen: String,
+    /// The last lines shown, sent to DeepL as context.
+    recent: Vec<String>,
+    /// DeepL failed (key, quota, offline): Apple translates for the rest of the session.
+    deepl_off: bool,
     transcript: Option<TranscriptPanel>,
     /// Loaded the first time it's needed.
     wordbook: Option<Wordbook>,
@@ -95,6 +111,8 @@ struct SubTrack {
     id: i64,
     lang: String,
     japanese: bool,
+    /// Path or URL of an external track.
+    file: Option<String>,
 }
 
 fn is_japanese_track(lang: &str, title: &str) -> bool {
@@ -161,7 +179,21 @@ impl Controller {
                 if self.learning.borrow().sub_text == text {
                     return true;
                 }
-                self.learning.borrow_mut().sub_text = text;
+                {
+                    let mut l = self.learning.borrow_mut();
+                    let line = text.trim();
+                    if !line.is_empty() {
+                        if l.track_language.is_empty() && l.seen.len() < 4000 {
+                            l.seen.push_str(line);
+                            l.seen.push('\n');
+                        }
+                        l.recent.push(line.to_owned());
+                        if l.recent.len() > 4 {
+                            l.recent.remove(0);
+                        }
+                    }
+                    l.sub_text = text;
+                }
                 self.refresh_study_line();
                 self.refresh_translation();
                 self.transcript_sync();
@@ -198,6 +230,7 @@ impl Controller {
                     id: self.mpv.get_i64(&p("id")).unwrap_or(0),
                     japanese: is_japanese_track(&lang, &title),
                     lang,
+                    file: self.mpv.get_string(&p("external-filename")).filter(|f| !f.is_empty()),
                 })
             })
             .collect()
@@ -249,6 +282,7 @@ impl Controller {
             self.mpv.set_bool("sub-visibility", !hide_primary);
         }
         self.mpv.set_string("user-data/vega/study", if study { "yes" } else { "no" });
+        self.restart_read_ahead();
         self.refresh_study_line();
         self.refresh_translation();
     }
@@ -319,76 +353,262 @@ impl Controller {
         view.setHidden(false);
     }
 
-    fn refresh_translation(&self) {
-        let (mode, target) = {
-            let s = self.settings.borrow();
-            (s.translate, s.translate_to.clone())
+    /// Apple's target language ("en") and DeepL's ("EN-GB").
+    fn translation_targets(&self) -> (String, String) {
+        let preferred: Vec<String> = NSLocale::preferredLanguages().iter().map(|l| l.to_string()).collect();
+        let resolved = translate::resolve_target(&self.settings.borrow().translate_to, &preferred);
+        let region = preferred
+            .first()
+            .and_then(|l| l.split(['-', '_']).nth(1).filter(|r| r.len() == 2).map(str::to_owned))
+            .unwrap_or_default();
+        (target_language(&resolved), deepl::target_code(&resolved, &region))
+    }
+
+    /// The DeepL key when DeepL translates; None when Apple does.
+    fn deepl_key(&self) -> Option<String> {
+        let s = self.settings.borrow();
+        let key = s.deepl_key.trim();
+        (s.translate_provider == Provider::DeepL && !key.is_empty() && !self.learning.borrow().deepl_off)
+            .then(|| key.to_owned())
+    }
+
+    /// Playback time in the subtitle file's clock.
+    fn subtitle_time(&self) -> f64 {
+        self.mpv.get_f64("time-pos").unwrap_or(0.0) - self.mpv.get_f64("sub-delay").unwrap_or(0.0)
+    }
+
+    /// Starts translating the main subtitle track ahead of playback, or
+    /// starts over when the track, the language or the translator changed.
+    pub(super) fn restart_read_ahead(&self) {
+        let mode = self.settings.borrow().translate;
+        let sid = self.track_id("sid");
+        let track = sid.and_then(|id| self.sub_tracks().into_iter().find(|t| t.id == id));
+        let lang = track.as_ref().map(|t| translation_language(&t.lang)).unwrap_or_default();
+        let file = track.as_ref().and_then(|t| t.file.clone());
+        let api_key = self.deepl_key();
+        let (target, deepl_target) = self.translation_targets();
+        let id = if mode == TranslateMode::Off || sid.is_none() {
+            String::new()
+        } else {
+            format!(
+                "{}\n{}\n{lang}\n{target}\n{deepl_target}\n{}",
+                sid.unwrap_or(0),
+                file.as_deref().unwrap_or(""),
+                api_key.is_some()
+            )
         };
+        {
+            let mut l = self.learning.borrow_mut();
+            if l.read_ahead_key == id {
+                return;
+            }
+            l.read_ahead = None;
+            l.read_ahead_key = id.clone();
+            l.track_language = lang.clone();
+            l.seen.clear();
+            l.recent.clear();
+            l.pending = None;
+            l.translate_blocked = false;
+        }
+        let Some(file) = file.filter(|_| !id.is_empty()) else { return };
+        let provider = if api_key.is_some() { translation::Provider::DeepL } else { translation::Provider::Apple };
+        if provider == translation::Provider::Apple && !translate::available() {
+            return;
+        }
+        let params = translation::Params {
+            provider,
+            deepl_key: api_key.unwrap_or_default(),
+            source: lang,
+            target,
+            deepl_target,
+        };
+        let job = translation::start(
+            file,
+            params,
+            self.paths.data_dir.join("translations"),
+            self.subtitle_time(),
+            move |event| {
+                let id = id.clone();
+                main_async(move || crate::ui::with_controller(|c| c.read_ahead_event(&id, event)));
+            },
+        );
+        self.learning.borrow_mut().read_ahead = Some(job);
+    }
+
+    fn read_ahead_event(&self, id: &str, event: Event) {
+        if self.learning.borrow().read_ahead_key != id {
+            return; // From a job that was replaced.
+        }
+        match event {
+            Event::Language(lang) => self.learning.borrow_mut().track_language = lang,
+            Event::Lines(lines) => {
+                let current = norm(&self.learning.borrow().sub_text);
+                let mut shown = false;
+                {
+                    let mut l = self.learning.borrow_mut();
+                    for (original, translated) in lines {
+                        let key = norm(&original);
+                        shown |= key == current;
+                        l.translations.insert(key, translated);
+                    }
+                }
+                if shown {
+                    self.refresh_translation();
+                }
+            }
+            Event::Unreadable => {
+                self.learning.borrow_mut().read_ahead = None;
+                self.refresh_translation();
+            }
+            Event::Failed(failure) => {
+                self.learning.borrow_mut().read_ahead = None;
+                self.translation_failed(failure);
+            }
+        }
+    }
+
+    fn refresh_translation(&self) {
+        let mode = self.settings.borrow().translate;
         let line = self.learning.borrow().sub_text.trim().to_owned();
         if mode == TranslateMode::Off || line.is_empty() {
             self.draw_overlay(None, None);
             return;
         }
-        if self.learning.borrow().translate_blocked {
-            self.draw_overlay(Some(&line), None);
-            return;
+        let key = norm(&line);
+        if let Some(job) = self.learning.borrow().read_ahead.as_ref() {
+            job.set_focus(self.subtitle_time());
         }
-        let cached = self.learning.borrow().translations.get(&line).map(str::to_owned);
+        let cached = self.learning.borrow().translations.get(&key).map(str::to_owned);
         if let Some(done) = cached {
-            let original = (mode == TranslateMode::Both && done != line).then_some(line.as_str());
+            let original = (mode == TranslateMode::Both && norm(&done) != key).then_some(line.as_str());
             self.draw_overlay(Some(&done), original);
             return;
         }
-        if self.learning.borrow().pending.as_deref() == Some(line.as_str()) {
-            return;
+        // Until the translation arrives, show this line as it is, never the last one's translation.
+        self.draw_overlay(Some(&line), None);
+        let waiting = {
+            let l = self.learning.borrow();
+            l.translate_blocked || l.read_ahead.is_some() || l.pending.as_deref() == Some(key.as_str())
+        };
+        if !waiting {
+            self.translate_line(line, key);
         }
-        self.learning.borrow_mut().pending = Some(line.clone());
-        let source = self
-            .track_id("sid")
-            .and_then(|id| self.sub_tracks().into_iter().find(|t| t.id == id))
-            .map(|t| translation_language(&t.lang))
-            .unwrap_or_default();
-        let preferred: Vec<String> = NSLocale::preferredLanguages().iter().map(|l| l.to_string()).collect();
-        let target = target_language(&translate::resolve_target(&target, &preferred));
-        let requested = line.clone();
-        translate::translate(&line, &source, &target, move |outcome| {
-            crate::ui::with_controller(|c| c.translation_done(requested, outcome));
-        });
     }
 
-    fn translation_done(&self, line: String, outcome: Outcome) {
+    /// The track's language, once enough lines were seen to tell; "" until then.
+    fn line_source(&self) -> String {
+        let mut l = self.learning.borrow_mut();
+        if l.track_language.is_empty() && l.seen.chars().count() >= 80 {
+            let lang = translate::detect_language(&l.seen);
+            l.track_language = lang;
+        }
+        l.track_language.clone()
+    }
+
+    /// Translates the line on screen on its own, for tracks with no file to read ahead.
+    fn translate_line(&self, line: String, key: String) {
+        let (target, deepl_target) = self.translation_targets();
+        let source = self.line_source();
+        let base = |c: &str| c.split(['-', '_']).next().unwrap_or("").to_ascii_lowercase();
+        if !source.is_empty() && base(&source) == base(&target) {
+            return; // Already in the wanted language.
+        }
+        self.learning.borrow_mut().pending = Some(key.clone());
+        if let Some(api_key) = self.deepl_key() {
+            let context = self.learning.borrow().recent.join("\n");
+            let source = deepl::source_code(&source);
+            std::thread::spawn(move || {
+                let result = deepl::translate(&api_key, &[line], source.as_deref(), &deepl_target, &context)
+                    .map(|(t, _)| t.into_iter().next().unwrap_or_default())
+                    .map_err(Failure::DeepL);
+                main_async(move || crate::ui::with_controller(|c| c.line_translated(key, result, true)));
+            });
+        } else {
+            // With no track language yet, Apple guesses from this line alone: a
+            // wrong guess only affects this line.
+            let track_level = !source.is_empty();
+            translate::translate(&line, &source, &target, move |outcome| {
+                let result = match outcome {
+                    Outcome::Done(t) => Ok(t),
+                    other => Err(Failure::Apple(other)),
+                };
+                crate::ui::with_controller(|c| c.line_translated(key, result, track_level));
+            });
+        }
+    }
+
+    fn line_translated(&self, key: String, result: Result<String, Failure>, track_level: bool) {
         {
             let mut l = self.learning.borrow_mut();
-            if l.pending.as_deref() == Some(line.as_str()) {
+            if l.pending.as_deref() == Some(key.as_str()) {
                 l.pending = None;
             }
         }
-        match outcome {
-            Outcome::Done(text) => {
-                self.learning.borrow_mut().translations.insert(line.clone(), text);
+        match result {
+            Ok(text) if !text.trim().is_empty() => self.learning.borrow_mut().translations.insert(key.clone(), text),
+            Ok(_) => {}
+            Err(Failure::Apple(Outcome::Failed(e))) => eprintln!("vega: translation failed: {e}"),
+            Err(Failure::DeepL(e @ (deepl::Error::Busy | deepl::Error::Other(_)))) => {
+                eprintln!("vega: DeepL: {e:?}")
             }
-            Outcome::NeedsDownload(pair) => {
-                self.learning.borrow_mut().translate_blocked = true;
-                self.show_toast(&trf(T::TranslationDownload, &pair.replace('>', " → ")), 6.0);
-                self.show_action_button(
-                    tr(T::OpenTranslationSettings),
-                    ActionKind::OpenUrl(LANGUAGE_SETTINGS_URL.into()),
-                    12.0,
-                );
+            Err(Failure::Apple(Outcome::NeedsDownload(_) | Outcome::Unsupported(_))) if !track_level => {
+                // A guess from one short line; leave this line as it is.
+                self.learning.borrow_mut().translations.insert(key.clone(), key.clone());
             }
-            Outcome::Unsupported(pair) => {
-                self.learning.borrow_mut().translate_blocked = true;
-                self.show_toast(&trf(T::TranslationUnsupported, &pair.replace('>', " → ")), 5.0);
-            }
-            Outcome::Unavailable => {
-                self.learning.borrow_mut().translate_blocked = true;
-                self.show_toast(tr(T::TranslationNeedsMacos), 5.0);
-            }
-            Outcome::Failed(e) => eprintln!("vega: translation failed: {e}"),
+            Err(failure) => self.translation_failed(failure),
         }
-        let current = self.learning.borrow().sub_text.trim() == line;
-        if current {
+        if norm(&self.learning.borrow().sub_text) == key {
             self.refresh_translation();
+        }
+    }
+
+    /// The translator can't go on: DeepL hands over to Apple, Apple shows originals.
+    fn translation_failed(&self, failure: Failure) {
+        match failure {
+            Failure::DeepL(error) => {
+                let message = match error {
+                    deepl::Error::Rejected => T::DeepLRejected,
+                    deepl::Error::Quota => T::DeepLQuota,
+                    deepl::Error::Unsupported(_) => T::DeepLUnsupported,
+                    deepl::Error::Network(_) => T::DeepLOffline,
+                    deepl::Error::Busy | deepl::Error::Other(_) => return,
+                };
+                {
+                    let mut l = self.learning.borrow_mut();
+                    l.deepl_off = true;
+                    l.read_ahead_key.clear();
+                    l.pending = None;
+                }
+                self.show_toast(tr(message), 6.0);
+                if error == deepl::Error::Rejected || error == deepl::Error::Quota {
+                    self.show_action_button(
+                        tr(T::OpenTranslationTab),
+                        ActionKind::OpenSettings(SettingsTab::Translation),
+                        12.0,
+                    );
+                }
+                self.restart_read_ahead();
+                self.refresh_translation();
+            }
+            Failure::Apple(outcome) => {
+                self.learning.borrow_mut().translate_blocked = true;
+                match outcome {
+                    Outcome::NeedsDownload(pair) => {
+                        self.show_toast(&trf(T::TranslationDownload, &pair.replace('>', " → ")), 6.0);
+                        self.show_action_button(
+                            tr(T::OpenTranslationSettings),
+                            ActionKind::OpenUrl(LANGUAGE_SETTINGS_URL.into()),
+                            12.0,
+                        );
+                    }
+                    Outcome::Unsupported(pair) => {
+                        self.show_toast(&trf(T::TranslationUnsupported, &pair.replace('>', " → ")), 5.0)
+                    }
+                    Outcome::Unavailable => self.show_toast(tr(T::TranslationNeedsMacos), 5.0),
+                    Outcome::Done(_) | Outcome::Failed(_) => {}
+                }
+                self.refresh_translation();
+            }
         }
     }
 
@@ -441,12 +661,18 @@ impl Controller {
 
     pub(super) fn apply_learning_settings(&self, previous: &Settings) {
         let next = self.settings.borrow().clone();
-        if previous.translate_to != next.translate_to || previous.translate != next.translate {
+        if previous.translate_to != next.translate_to
+            || previous.translate != next.translate
+            || previous.translate_provider != next.translate_provider
+            || previous.deepl_key != next.deepl_key
+        {
             {
                 let mut l = self.learning.borrow_mut();
                 l.translations.clear();
                 l.translate_blocked = false;
                 l.pending = None;
+                l.deepl_off = false;
+                l.read_ahead_key.clear();
             }
             translate::reset();
             self.draw_overlay(None, None);
@@ -556,41 +782,65 @@ impl Controller {
     }
 
     fn translate_card_line(&self, line: String) {
-        if !translate::available() {
+        let api_key = self.deepl_key();
+        if api_key.is_none() && !translate::available() {
             self.card_translation(&line, LineTranslation::Unavailable(tr(T::TranslationNeedsMacos).to_owned()));
             return;
         }
-        let preferred: Vec<String> = NSLocale::preferredLanguages().iter().map(|l| l.to_string()).collect();
-        let target = target_language(&translate::resolve_target(&self.settings.borrow().translate_to, &preferred));
+        let (target, deepl_target) = self.translation_targets();
         if target == "ja" {
             self.card_translation(&line, LineTranslation::Unavailable(tr(T::ChooseTranslationLanguage).to_owned()));
             return;
         }
         self.card_translation(&line, LineTranslation::Pending);
-        let key = format!("ja>{target}\u{0}{line}");
+        let which = if api_key.is_some() { deepl_target.as_str() } else { target.as_str() };
+        let key = format!("ja>{which}\u{0}{line}");
         let cached = self.learning.borrow().translations.get(&key).map(str::to_owned);
         if let Some(done) = cached {
             self.card_translation(&line, LineTranslation::Done(done));
             return;
         }
-        translate::translate(&line.clone(), "ja", &target, move |outcome| {
-            crate::ui::with_controller(|c| {
-                let state = match outcome {
-                    Outcome::Done(t) => {
-                        c.learning.borrow_mut().translations.insert(key.clone(), t.clone());
-                        LineTranslation::Done(t)
-                    }
-                    Outcome::NeedsDownload(pair) => {
-                        LineTranslation::Unavailable(trf(T::TranslationDownload, &pair.replace('>', " → ")))
-                    }
-                    Outcome::Unsupported(pair) => {
-                        LineTranslation::Unavailable(trf(T::TranslationUnsupported, &pair.replace('>', " → ")))
-                    }
-                    Outcome::Unavailable => LineTranslation::Unavailable(tr(T::TranslationNeedsMacos).to_owned()),
-                    Outcome::Failed(e) => LineTranslation::Unavailable(e),
-                };
-                c.card_translation(&line, state);
+        let finish = move |c: &Controller, line: String, key: String, result: Result<String, LineTranslation>| {
+            let state = match result {
+                Ok(t) => {
+                    c.learning.borrow_mut().translations.insert(key, t.clone());
+                    LineTranslation::Done(t)
+                }
+                Err(state) => state,
+            };
+            c.card_translation(&line, state);
+        };
+        if let Some(api_key) = api_key {
+            let context = self.learning.borrow().recent.join("\n");
+            std::thread::spawn(move || {
+                let result = deepl::translate(&api_key, std::slice::from_ref(&line), Some("JA"), &deepl_target, &context)
+                    .map(|(t, _)| t.into_iter().next().unwrap_or_default())
+                    .map_err(|e| {
+                        LineTranslation::Unavailable(match e {
+                            deepl::Error::Rejected => tr(T::DeepLRejected).to_owned(),
+                            deepl::Error::Quota => tr(T::DeepLQuota).to_owned(),
+                            deepl::Error::Network(_) => tr(T::DeepLOffline).to_owned(),
+                            deepl::Error::Unsupported(m) | deepl::Error::Other(m) => m,
+                            deepl::Error::Busy => tr(T::DeepLBusy).to_owned(),
+                        })
+                    });
+                main_async(move || crate::ui::with_controller(|c| finish(c, line, key, result)));
             });
+            return;
+        }
+        translate::translate(&line.clone(), "ja", &target, move |outcome| {
+            let result = match outcome {
+                Outcome::Done(t) => Ok(t),
+                Outcome::NeedsDownload(pair) => {
+                    Err(LineTranslation::Unavailable(trf(T::TranslationDownload, &pair.replace('>', " → "))))
+                }
+                Outcome::Unsupported(pair) => {
+                    Err(LineTranslation::Unavailable(trf(T::TranslationUnsupported, &pair.replace('>', " → "))))
+                }
+                Outcome::Unavailable => Err(LineTranslation::Unavailable(tr(T::TranslationNeedsMacos).to_owned())),
+                Outcome::Failed(e) => Err(LineTranslation::Unavailable(e)),
+            };
+            crate::ui::with_controller(|c| finish(c, line, key, result));
         });
     }
 

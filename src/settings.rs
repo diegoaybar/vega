@@ -3,6 +3,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use crate::config::Quality;
+pub use crate::translation::Provider;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Settings {
@@ -20,9 +21,11 @@ pub struct Settings {
     pub sub_bold: bool,
     pub sub_position: u32,
     pub sub_override_ass: bool,
-    /// Line external subtitles up with the audio when they load.
     pub translate: TranslateMode,
     pub translate_to: String,
+    /// Who translates subtitles: Apple on this Mac, or DeepL with the user's key.
+    pub translate_provider: Provider,
+    pub deepl_key: String,
     pub study: bool,
     pub study_script: StudyScript,
     pub study_pause: bool,
@@ -125,6 +128,8 @@ impl Default for Settings {
             sub_override_ass: false,
             translate: TranslateMode::Off,
             translate_to: "auto".into(),
+            translate_provider: Provider::Apple,
+            deepl_key: String::new(),
             study: false,
             study_script: StudyScript::Furigana,
             study_pause: true,
@@ -177,7 +182,13 @@ impl Settings {
 
     pub fn save(&self, config_dir: &Path) -> io::Result<()> {
         fs::create_dir_all(config_dir)?;
-        fs::write(Self::path(config_dir), self.serialize())
+        // It may hold a DeepL key, so only the user can read it.
+        use std::io::Write;
+        use std::os::unix::fs::OpenOptionsExt;
+        let path = Self::path(config_dir);
+        let mut file = fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&path)?;
+        fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
+        file.write_all(self.serialize().as_bytes())
     }
 
     pub fn parse(text: &str) -> Self {
@@ -208,6 +219,8 @@ impl Settings {
                 "sub-override-ass" => s.sub_override_ass = parse_bool(value).unwrap_or(s.sub_override_ass),
                 "translate" => s.translate = TranslateMode::parse(value).unwrap_or(s.translate),
                 "translate-to" if !value.is_empty() => s.translate_to = value.to_owned(),
+                "translator" => s.translate_provider = Provider::parse(value).unwrap_or(s.translate_provider),
+                "deepl-key" => s.deepl_key = value.to_owned(),
                 "study" => s.study = parse_bool(value).unwrap_or(s.study),
                 "study-script" => s.study_script = StudyScript::parse(value).unwrap_or(s.study_script),
                 "study-pause" => s.study_pause = parse_bool(value).unwrap_or(s.study_pause),
@@ -225,7 +238,7 @@ impl Settings {
              language={}\nquality={}\nhdr={}\nauto-update={}\nclick-to-pause={}\n\
              audio-languages={}\nsub-font={}\nsub-size={}\nsub-color={}\n\
              sub-outline={}\nsub-background={}\nsub-bold={}\nsub-position={}\nsub-override-ass={}\n\
-             translate={}\ntranslate-to={}\nstudy={}\nstudy-script={}\nstudy-pause={}\n\
+             translate={}\ntranslate-to={}\ntranslator={}\ndeepl-key={}\nstudy={}\nstudy-script={}\nstudy-pause={}\n\
              speech-subtitles={}\nspeech-language={}\n",
             self.language,
             quality_key(self.quality),
@@ -243,6 +256,8 @@ impl Settings {
             yes_no(self.sub_override_ass),
             self.translate.key(),
             self.translate_to,
+            self.translate_provider.key(),
+            self.deepl_key.trim(),
             yes_no(self.study),
             self.study_script.key(),
             yes_no(self.study_pause),
@@ -297,6 +312,8 @@ mod tests {
             sub_color: "#FFEE00".into(),
             translate: TranslateMode::Both,
             translate_to: "zh-Hans".into(),
+            translate_provider: Provider::DeepL,
+            deepl_key: "abc:fx".into(),
             study: true,
             study_script: StudyScript::Romaji,
             study_pause: false,

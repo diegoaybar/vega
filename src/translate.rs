@@ -19,6 +19,8 @@ extern "C" {
         callback: extern "C" fn(u64, i32, *const c_char),
     );
     fn vega_translation_reset();
+    fn vega_detect_language(text: *const c_char) -> *mut c_char;
+    fn vega_free_string(s: *mut c_char);
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -72,6 +74,38 @@ pub fn translate(text: &str, source: &str, target: &str, done: impl FnOnce(Outco
     let c = |s: &str| CString::new(s.replace('\0', "")).unwrap_or_default();
     let (text, source, target) = (c(text), c(source), c(target));
     unsafe { vega_translate(id, text.as_ptr(), source.as_ptr(), target.as_ptr(), on_translated) };
+}
+
+/// Like `translate`, but waits for the answer on the calling (background) thread.
+pub fn translate_blocking(text: &str, source: &str, target: &str) -> Outcome {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+    let reply: Reply = Box::new(move |outcome| {
+        let _ = tx.send(outcome);
+    });
+    if let Ok(mut pending) = PENDING.lock() {
+        pending.get_or_insert_with(HashMap::new).insert(id, reply);
+    }
+    let c = |s: &str| CString::new(s.replace('\0', "")).unwrap_or_default();
+    let (text, source, target) = (c(text), c(source), c(target));
+    unsafe { vega_translate(id, text.as_ptr(), source.as_ptr(), target.as_ptr(), on_translated) };
+    rx.recv_timeout(std::time::Duration::from_secs(30))
+        .unwrap_or_else(|_| Outcome::Failed("translation timed out".into()))
+}
+
+/// The dominant language of a block of text ("ja", "en", "zh-Hans"), or "".
+/// Give it many lines at once: single subtitle lines are often misread.
+pub fn detect_language(text: &str) -> String {
+    let Ok(text) = CString::new(text.replace('\0', "")) else { return String::new() };
+    unsafe {
+        let p = vega_detect_language(text.as_ptr());
+        if p.is_null() {
+            return String::new();
+        }
+        let code = CStr::from_ptr(p).to_string_lossy().into_owned();
+        vega_free_string(p);
+        code
+    }
 }
 
 /// mpv track languages are often ISO 639-2 ("jpn"); Apple's frameworks want

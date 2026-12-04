@@ -37,6 +37,8 @@ screen.
 | `ui::learning` | translation and Japanese study state: picks the Japanese track, draws translations, opens word cards |
 | `ui::study` | the clickable furigana line (`StudyView`) and the word card popover |
 | `translate` | Rust side of the Translation bridge; results hop back to the main thread |
+| `translation` | read-ahead: translates a whole subtitle file from the playhead on, in a worker thread, with a per-track cache in `~/.local/share/vega/translations/` |
+| `deepl` | DeepL API client (curl, key passed on stdin), key check via `/v2/usage` |
 | `japanese` | `tokenize` (CFStringTokenizer + readings), `romaji`, `deinflect` (conjugation rules), `dict` (JMdict download, TSV index, lookup) |
 
 ## Translation and Japanese study
@@ -50,6 +52,13 @@ screen.
   the subtitle track, so the original timing and styling stay intact. mpv's
   own subtitle is hidden with `sub-visibility` while Vega draws; `sub-text`
   keeps updating. Results are cached per line.
+* **Read-ahead.** When the track is a file or URL, `translation` parses all
+  of it, works out its language once from many lines (a single short line is
+  too little to tell), and translates from the playhead onwards: DeepL in
+  batches of 25 with nearby lines as `context`, Apple line by line. Embedded
+  tracks are translated line by line as they appear; until the track's
+  language is known, a failed guess only affects that line. If DeepL refuses
+  (key, quota, offline), Apple takes over for the session.
 * **Study line.** The Japanese track is loaded as `secondary-sid` and hidden;
   `secondary-sub-text` is tokenised with CoreFoundation's Japanese tokenizer
   (no dictionary to ship), and drawn by `StudyView`, an AppKit view above the

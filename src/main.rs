@@ -1,5 +1,6 @@
 mod cli;
 mod config;
+mod deepl;
 mod discord;
 mod i18n;
 mod japanese;
@@ -17,6 +18,7 @@ mod sys;
 mod thumbs;
 #[cfg(target_os = "macos")]
 mod translate;
+mod translation;
 #[cfg(target_os = "macos")]
 mod ui;
 mod updater;
