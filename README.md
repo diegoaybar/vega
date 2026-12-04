@@ -108,7 +108,7 @@ Then add to `~/.zshrc`:
 
 ```sh
 export ANI_CLI_PLAYER="$HOME/.local/share/vega/shims/mpv"
-alias kari='PATH="$HOME/.local/share/vega/shims:$PATH" kari'
+alias kari='KARI_PLAYER=mpv PATH="$HOME/.local/share/vega/shims:$PATH" kari'
 ```
 
 ### Troubleshooting

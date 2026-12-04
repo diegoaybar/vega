@@ -813,17 +813,18 @@ impl Controller {
         if let Some(api_key) = api_key {
             let context = self.learning.borrow().recent.join("\n");
             std::thread::spawn(move || {
-                let result = deepl::translate(&api_key, std::slice::from_ref(&line), Some("JA"), &deepl_target, &context)
-                    .map(|(t, _)| t.into_iter().next().unwrap_or_default())
-                    .map_err(|e| {
-                        LineTranslation::Unavailable(match e {
-                            deepl::Error::Rejected => tr(T::DeepLRejected).to_owned(),
-                            deepl::Error::Quota => tr(T::DeepLQuota).to_owned(),
-                            deepl::Error::Network(_) => tr(T::DeepLOffline).to_owned(),
-                            deepl::Error::Unsupported(m) | deepl::Error::Other(m) => m,
-                            deepl::Error::Busy => tr(T::DeepLBusy).to_owned(),
-                        })
-                    });
+                let result =
+                    deepl::translate(&api_key, std::slice::from_ref(&line), Some("JA"), &deepl_target, &context)
+                        .map(|(t, _)| t.into_iter().next().unwrap_or_default())
+                        .map_err(|e| {
+                            LineTranslation::Unavailable(match e {
+                                deepl::Error::Rejected => tr(T::DeepLRejected).to_owned(),
+                                deepl::Error::Quota => tr(T::DeepLQuota).to_owned(),
+                                deepl::Error::Network(_) => tr(T::DeepLOffline).to_owned(),
+                                deepl::Error::Unsupported(m) | deepl::Error::Other(m) => m,
+                                deepl::Error::Busy => tr(T::DeepLBusy).to_owned(),
+                            })
+                        });
                 main_async(move || crate::ui::with_controller(|c| finish(c, line, key, result)));
             });
             return;

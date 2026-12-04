@@ -81,7 +81,8 @@ fn report(result: Result<(), String>) -> ExitCode {
 fn install_shims(dir: PathBuf) -> Result<(), String> {
     let exe = std::env::current_exe().and_then(fs::canonicalize).map_err(|e| format!("cannot locate vega: {e}"))?;
     fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    for name in ["mpv", "iina-cli"] {
+    // kari looks for `iina` and `iina-cli` as well as `mpv`.
+    for name in ["mpv", "iina-cli", "iina"] {
         let link = dir.join(name);
         if link.symlink_metadata().is_ok() {
             fs::remove_file(&link).map_err(|e| format!("{}: {e}", link.display()))?;
@@ -105,7 +106,7 @@ fn install_shims(dir: PathBuf) -> Result<(), String> {
         None => {}
     }
     println!("ani-cli (add to ~/.zshrc):\n    export ANI_CLI_PLAYER=\"{d}/mpv\"\n");
-    println!("kari (add to ~/.zshrc):\n    alias kari='PATH=\"{d}:$PATH\" kari'\n");
+    println!("kari (add to ~/.zshrc):\n    alias kari='KARI_PLAYER=mpv PATH=\"{d}:$PATH\" kari'\n");
     println!("Both tools then send their mpv/IINA arguments straight to Vega.");
     Ok(())
 }

@@ -249,7 +249,7 @@ PLAYER OPTIONS:
 
 INTEGRATION:
     ani-cli:  export ANI_CLI_PLAYER=\"$HOME/.local/share/vega/shims/mpv\"
-    kari:     PATH=\"$HOME/.local/share/vega/shims:$PATH\" kari
+    kari:     KARI_PLAYER=mpv PATH=\"$HOME/.local/share/vega/shims:$PATH\" kari
     Run `vega install-shims` once to create the shims.
 ";
 
