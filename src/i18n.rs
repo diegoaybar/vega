@@ -24,6 +24,7 @@ pub fn current() -> &'static str {
 /// The name of a language in the UI language: "jpn" → "Japanese" (or
 /// "Japonés" in Spanish), "pt-BR" → "Portuguese (Brazil)". None for codes that
 /// name no language ("und", "").
+#[cfg(target_os = "macos")]
 pub fn language_name(code: &str) -> Option<String> {
     use objc2_foundation::{NSLocale, NSString};
     let base = crate::translate::short_language(code);
@@ -54,7 +55,7 @@ pub fn resolve(setting: &str, preferred: &[String]) -> &'static str {
             return LANGUAGES[i].0;
         }
     }
-    preferred.iter().find_map(|p| index_of(p)).map(|i| LANGUAGES[i].0).unwrap_or("en")
+    preferred.iter().find_map(|p| index_of(p)).map_or("en", |i| LANGUAGES[i].0)
 }
 
 #[derive(Debug, Clone, Copy)]

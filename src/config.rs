@@ -42,14 +42,13 @@ pub struct Paths {
 
 impl Paths {
     pub fn resolve() -> Self {
-        let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/tmp"));
+        let home = std::env::var_os("HOME").map_or_else(|| PathBuf::from("/tmp"), PathBuf::from);
         let config_dir = std::env::var_os("VEGA_CONFIG_DIR")
             .map(PathBuf::from)
             .or_else(|| std::env::var_os("XDG_CONFIG_HOME").map(|d| PathBuf::from(d).join("vega")))
             .unwrap_or_else(|| home.join(".config/vega"));
         let data_dir = std::env::var_os("XDG_DATA_HOME")
-            .map(|d| PathBuf::from(d).join("vega"))
-            .unwrap_or_else(|| home.join(".local/share/vega"));
+            .map_or_else(|| home.join(".local/share/vega"), |d| PathBuf::from(d).join("vega"));
         Paths { plugins_dir: config_dir.join("plugins"), config_dir, shims_dir: data_dir.join("shims"), data_dir }
     }
 
@@ -196,8 +195,7 @@ fn retire_plugins(bundled: &Path, plugins_dir: &Path, offered: &[(String, Option
     Ok(())
 }
 
-/// FNV-1a over a folder's relative file paths and contents (stable across
-/// Rust versions, unlike `DefaultHasher`). Ignores `.DS_Store` and Vega's own
+/// FNV-1a over a folder's relative file paths and contents. Ignores `.DS_Store` and Vega's own
 /// `.disabled` marker, so toggling a plugin doesn't count as editing it.
 fn fingerprint(dir: &Path) -> io::Result<u64> {
     fn walk(root: &Path, dir: &Path, files: &mut Vec<(String, PathBuf)>) -> io::Result<()> {
@@ -220,20 +218,21 @@ fn fingerprint(dir: &Path) -> io::Result<u64> {
     let mut files = Vec::new();
     walk(dir, dir, &mut files)?;
     files.sort();
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    let mut feed = |bytes: &[u8]| {
-        for b in bytes {
-            hash ^= u64::from(*b);
-            hash = hash.wrapping_mul(0x0100_0000_01b3);
-        }
-    };
+    let mut hash = FNV_OFFSET;
     for (rel, path) in files {
-        feed(rel.as_bytes());
-        feed(&[0]);
-        feed(&fs::read(path)?);
-        feed(&[0]);
+        hash = fnv1a(hash, rel.as_bytes());
+        hash = fnv1a(hash, &[0]);
+        hash = fnv1a(hash, &fs::read(path)?);
+        hash = fnv1a(hash, &[0]);
     }
     Ok(hash)
+}
+
+pub const FNV_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
+
+/// FNV-1a: stable across Rust versions, unlike `DefaultHasher`.
+pub fn fnv1a(hash: u64, bytes: &[u8]) -> u64 {
+    bytes.iter().fold(hash, |h, &b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3))
 }
 
 fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {
@@ -299,7 +298,7 @@ q            quit
 Q            quit-watch-later
 ";
 
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct PluginManifest {
     pub id: String,
     pub name: String,
@@ -311,7 +310,7 @@ pub struct PluginManifest {
     pub options: Vec<PluginOption>,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum OptionKind {
     Text,
     /// Shown as a password field.
@@ -320,7 +319,7 @@ pub enum OptionKind {
     Choice(Vec<String>),
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PluginOption {
     pub key: String,
     pub kind: OptionKind,
@@ -434,7 +433,7 @@ pub fn parse_manifest(text: &str, fallback_id: &str) -> PluginManifest {
 /// `["a", "b"]` as a list of strings.
 fn parse_list(raw: &str) -> Vec<String> {
     let inner = raw.trim().trim_start_matches('[');
-    let inner = inner.rsplit_once(']').map(|(a, _)| a).unwrap_or(inner);
+    let inner = inner.rsplit_once(']').map_or(inner, |(a, _)| a);
     inner.split(',').map(|s| unquote(s.trim())).filter(|s| !s.is_empty()).collect()
 }
 
@@ -505,7 +504,7 @@ pub fn write_script_opt(config_dir: &Path, script: &str, key: &str, value: &str)
 
 /// The script name mpv gives a plugin folder (its folder name).
 pub fn script_name(plugin: &Plugin) -> String {
-    plugin.dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| plugin.manifest.id.clone())
+    plugin.dir.file_name().map_or_else(|| plugin.manifest.id.clone(), |n| n.to_string_lossy().into_owned())
 }
 
 fn unquote(raw: &str) -> String {
@@ -526,8 +525,7 @@ pub fn discover_plugins(dir: &Path) -> Vec<Plugin> {
         .map(|dir| {
             let fallback = dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
             let manifest = fs::read_to_string(dir.join(MANIFEST_FILE))
-                .map(|t| parse_manifest(&t, &fallback))
-                .unwrap_or_else(|_| parse_manifest("", &fallback));
+                .map_or_else(|_| parse_manifest("", &fallback), |t| parse_manifest(&t, &fallback));
             let enabled = !dir.join(DISABLED_MARKER).exists();
             Plugin { manifest, dir, enabled }
         })

@@ -375,7 +375,7 @@ define_class!(
         #[unsafe(method(hitTest:))]
         fn hit_test(&self, point: NSPoint) -> *mut NSView {
             let hit: *mut NSView = unsafe { msg_send![super(self), hitTest: point] };
-            let me: *const NSView = &**self;
+            let me: *const NSView = &raw const **self;
             if std::ptr::eq(hit as *const NSView, me) {
                 std::ptr::null_mut()
             } else {
@@ -499,7 +499,7 @@ impl ScrubPreview {
     /// neighbouring time shows dimmed until the right one arrives.
     pub fn set_image(&self, image: *const std::ffi::c_void, exact: bool) {
         without_animation(|| unsafe {
-            let contents = image as *const AnyObject;
+            let contents = image.cast::<AnyObject>();
             let _: () = msg_send![&*self.image, setContents: contents];
             self.image.setOpacity(if exact { 1.0 } else { 0.6 });
         });

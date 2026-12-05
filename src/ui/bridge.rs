@@ -68,17 +68,17 @@ define_class!(
 
         #[unsafe(method(windowDidChangeOcclusionState:))]
         fn occlusion_changed(&self, _n: &NSNotification) {
-            with_controller(|c| c.occlusion_changed());
+            with_controller(super::controller::Controller::occlusion_changed);
         }
 
         #[unsafe(method(windowDidChangeBackingProperties:))]
         fn backing_changed(&self, _n: &NSNotification) {
-            with_controller(|c| c.layout());
+            with_controller(super::controller::Controller::layout);
         }
 
         #[unsafe(method(windowDidChangeScreen:))]
         fn screen_changed(&self, _n: &NSNotification) {
-            with_controller(|c| c.screen_changed());
+            with_controller(super::controller::Controller::screen_changed);
         }
     }
 
@@ -96,7 +96,7 @@ define_class!(
 
         #[unsafe(method(togglePlay:))]
         fn toggle_play(&self, _sender: Option<&AnyObject>) {
-            with_controller(|c| c.toggle_pause());
+            with_controller(super::controller::Controller::toggle_pause);
         }
 
         #[unsafe(method(skipBack:))]
@@ -111,7 +111,7 @@ define_class!(
 
         #[unsafe(method(toggleMute:))]
         fn toggle_mute(&self, _sender: Option<&AnyObject>) {
-            with_controller(|c| c.toggle_mute());
+            with_controller(super::controller::Controller::toggle_mute);
         }
 
         #[unsafe(method(showSubtitleMenu:))]
@@ -149,7 +149,7 @@ define_class!(
 
         #[unsafe(method(toggleFloat:))]
         fn toggle_float(&self, _sender: Option<&AnyObject>) {
-            with_controller(|c| c.toggle_floating());
+            with_controller(super::controller::Controller::toggle_floating);
         }
 
         #[unsafe(method(pluginAction:))]
@@ -160,42 +160,42 @@ define_class!(
 
         #[unsafe(method(runAction:))]
         fn run_action(&self, _sender: Option<&AnyObject>) {
-            with_controller(|c| c.run_action_button());
+            with_controller(super::controller::Controller::run_action_button);
         }
 
         #[unsafe(method(hideTick:))]
         fn hide_tick(&self, _timer: Option<&AnyObject>) {
-            with_controller(|c| c.hide_tick());
+            with_controller(super::controller::Controller::hide_tick);
         }
 
         #[unsafe(method(pollTick:))]
         fn poll_tick(&self, _timer: Option<&AnyObject>) {
-            with_controller(|c| c.refresh_time());
+            with_controller(super::controller::Controller::refresh_time);
         }
 
         #[unsafe(method(finishHide:))]
         fn finish_hide(&self, _arg: Option<&AnyObject>) {
-            with_controller(|c| c.finish_hide());
+            with_controller(super::controller::Controller::finish_hide);
         }
 
         #[unsafe(method(toastTimeout:))]
         fn toast_timeout(&self, _arg: Option<&AnyObject>) {
-            with_controller(|c| c.hide_toast());
+            with_controller(super::controller::Controller::hide_toast);
         }
 
         #[unsafe(method(actionTimeout:))]
         fn action_timeout(&self, _arg: Option<&AnyObject>) {
-            with_controller(|c| c.hide_action_button());
+            with_controller(super::controller::Controller::hide_action_button);
         }
 
         #[unsafe(method(openDocument:))]
         fn open_document(&self, _sender: Option<&AnyObject>) {
-            with_controller(|c| c.open_panel());
+            with_controller(super::controller::Controller::open_panel);
         }
 
         #[unsafe(method(openURLAction:))]
         fn open_url_action(&self, _sender: Option<&AnyObject>) {
-            with_controller(|c| c.open_url_dialog());
+            with_controller(super::controller::Controller::open_url_dialog);
         }
 
         #[unsafe(method(takeScreenshot:))]
@@ -211,12 +211,12 @@ define_class!(
 
         #[unsafe(method(showSettings:))]
         fn show_settings(&self, _sender: Option<&AnyObject>) {
-            with_controller(|c| c.show_settings());
+            with_controller(super::controller::Controller::show_settings);
         }
 
         #[unsafe(method(settingsChanged:))]
         fn settings_changed(&self, _sender: Option<&AnyObject>) {
-            with_controller(|c| c.settings_changed());
+            with_controller(super::controller::Controller::settings_changed);
         }
 
         #[unsafe(method(checkForUpdates:))]
@@ -226,12 +226,12 @@ define_class!(
 
         #[unsafe(method(extensionChanged:))]
         fn extension_changed(&self, _sender: Option<&AnyObject>) {
-            with_controller(|c| c.extension_changed());
+            with_controller(super::controller::Controller::extension_changed);
         }
 
         #[unsafe(method(extensionSelected:))]
         fn extension_selected(&self, _sender: Option<&AnyObject>) {
-            with_controller(|c| c.extension_selected());
+            with_controller(super::controller::Controller::extension_selected);
         }
 
         #[unsafe(method(openExtensionLink:))]
@@ -243,7 +243,7 @@ define_class!(
 
         #[unsafe(method(openPluginsFolder:))]
         fn open_plugins_folder(&self, _sender: Option<&AnyObject>) {
-            with_controller(|c| c.open_plugins_folder());
+            with_controller(super::controller::Controller::open_plugins_folder);
         }
     }
 );
@@ -294,12 +294,12 @@ define_class!(
             unsafe {
                 let _: () = msg_send![super(self), layout];
             }
-            with_controller(|c| c.layout());
+            with_controller(super::controller::Controller::layout);
         }
 
         #[unsafe(method(viewDidChangeBackingProperties))]
         fn backing_changed(&self) {
-            with_controller(|c| c.layout());
+            with_controller(super::controller::Controller::layout);
         }
 
         #[unsafe(method(keyDown:))]
@@ -314,12 +314,12 @@ define_class!(
 
         #[unsafe(method(mouseEntered:))]
         fn mouse_entered(&self, _event: &NSEvent) {
-            with_controller(|c| c.pointer_activity());
+            with_controller(super::controller::Controller::pointer_activity);
         }
 
         #[unsafe(method(mouseExited:))]
         fn mouse_exited(&self, _event: &NSEvent) {
-            with_controller(|c| c.pointer_exited());
+            with_controller(super::controller::Controller::pointer_exited);
         }
 
         #[unsafe(method(mouseDown:))]

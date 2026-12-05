@@ -1,4 +1,4 @@
-#![allow(non_camel_case_types, dead_code)]
+#![allow(non_camel_case_types)]
 
 use std::os::raw::{c_char, c_double, c_int, c_void};
 
@@ -15,12 +15,9 @@ pub struct mpv_render_context {
 pub type mpv_format = c_int;
 pub const MPV_FORMAT_NONE: mpv_format = 0;
 pub const MPV_FORMAT_STRING: mpv_format = 1;
-pub const MPV_FORMAT_OSD_STRING: mpv_format = 2;
 pub const MPV_FORMAT_FLAG: mpv_format = 3;
 pub const MPV_FORMAT_INT64: mpv_format = 4;
 pub const MPV_FORMAT_DOUBLE: mpv_format = 5;
-pub const MPV_FORMAT_NODE: mpv_format = 6;
-pub const MPV_FORMAT_NODE_ARRAY: mpv_format = 7;
 pub const MPV_FORMAT_NODE_MAP: mpv_format = 8;
 pub const MPV_FORMAT_BYTE_ARRAY: mpv_format = 9;
 

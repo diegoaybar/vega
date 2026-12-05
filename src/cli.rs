@@ -20,7 +20,7 @@ pub const IGNORED_OPTIONS: &[&str] = &[
     "music-mode",
 ];
 
-#[derive(Debug, Default, Clone, PartialEq)]
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct LaunchOptions {
     pub files: Vec<String>,
     pub mpv_options: Vec<(String, String)>,
@@ -34,7 +34,7 @@ pub struct LaunchOptions {
     pub load_plugins: bool,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PluginCommand {
     List,
     Enable(String),
@@ -42,7 +42,7 @@ pub enum PluginCommand {
     Path,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
     Play(LaunchOptions),
     Help,
@@ -56,7 +56,7 @@ pub enum Command {
     },
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CliError(pub String);
 
 impl std::fmt::Display for CliError {
@@ -80,7 +80,7 @@ pub fn parse<I: IntoIterator<Item = OsString>>(argv: I) -> Result<Command, CliEr
         return Ok(cmd);
     }
 
-    let invoked_as_iina = Path::new(&argv0).file_name().map(|n| n.to_string_lossy().contains("iina")).unwrap_or(false);
+    let invoked_as_iina = Path::new(&argv0).file_name().is_some_and(|n| n.to_string_lossy().contains("iina"));
     let iina_flags = args
         .iter()
         .take_while(|a| a.as_str() != "--")

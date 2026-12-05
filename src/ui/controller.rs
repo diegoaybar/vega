@@ -132,7 +132,7 @@ unsafe extern "C" fn on_mpv_wakeup(_ctx: *mut c_void) {
 
 extern "C" fn drain_on_main(_ctx: *mut c_void) {
     WAKE_PENDING.store(false, Ordering::Release);
-    crate::ui::with_controller(|c| c.drain_events());
+    crate::ui::with_controller(Controller::drain_events);
 }
 
 struct Ui {
@@ -200,6 +200,8 @@ struct State {
     video_size: Option<(i64, i64)>,
     sized_window: bool,
     controls_visible: bool,
+    /// The `sub-pos` last handed to mpv (see `effective_sub_pos`).
+    applied_sub_pos: u32,
     last_activity: Option<Instant>,
     scrubbing: bool,
     floating: bool,
@@ -573,6 +575,7 @@ impl Controller {
                 volume: 100.0,
                 speed: 1.0,
                 controls_visible: true,
+                applied_sub_pos: settings.sub_position,
                 visible_on_screen: true,
                 buffering: true,
                 ..Default::default()
@@ -641,6 +644,7 @@ impl Controller {
         ] {
             p.outer.setHidden(!has_media);
         }
+        self.apply_sub_lift();
     }
 
     pub fn drain_events(&self) {
@@ -1056,6 +1060,7 @@ impl Controller {
         if resized {
             self.relayout_overlay();
         }
+        self.apply_sub_lift();
     }
 
     fn touch(&self) {
@@ -1137,7 +1142,7 @@ impl Controller {
         if !visible || paused || !has_media {
             return;
         }
-        let idle_for = last.map(|t| t.elapsed().as_secs_f64()).unwrap_or(HIDE_DELAY);
+        let idle_for = last.map_or(HIDE_DELAY, |t| t.elapsed().as_secs_f64());
         if scrubbing || self.pointer_over_chrome() || self.ui.volume.is_dragging() {
             self.schedule_hide(HIDE_DELAY);
         } else if idle_for + 0.05 < HIDE_DELAY {
@@ -1200,6 +1205,7 @@ impl Controller {
             }
             self.refresh_time();
             self.mpv.set_string("user-data/vega/controls-visible", "yes");
+            self.apply_sub_lift();
         }
         self.update_poll_timer();
     }
@@ -1231,7 +1237,46 @@ impl Controller {
             }
         }
         self.mpv.set_string("user-data/vega/controls-visible", "no");
+        self.apply_sub_lift();
         self.update_poll_timer();
+    }
+
+    /// Where subtitles should sit right now (mpv `sub-pos`, 0-100). While the
+    /// controls are up, subtitles move above the title and scrub bar instead of
+    /// drawing underneath them; they drop back when the controls fade out.
+    fn effective_sub_pos(&self) -> u32 {
+        let user = self.settings.borrow().sub_position;
+        let visible = {
+            let s = self.state.borrow();
+            s.controls_visible && s.has_media
+        };
+        let h = self.root.bounds().size.height;
+        if !visible || h <= 0.0 {
+            return user;
+        }
+        let ui = &self.ui;
+        let mut top = ui.bottom_right.outer.frame().origin.y;
+        if !ui.title.isHidden() && !ui.title.stringValue().to_string().trim().is_empty() {
+            top = top.min(ui.title.frame().origin.y);
+        }
+        // Share of the window covered by the bottom controls, plus breathing
+        // room, minus the margin subtitles already keep from the bottom edge.
+        let covered = (h - top + 10.0) / h * 100.0;
+        let baseline = 34.0 / 720.0 * 100.0;
+        let lifted = (100.0 - covered + baseline).floor().clamp(50.0, 100.0) as u32;
+        user.min(lifted)
+    }
+
+    fn apply_sub_lift(&self) {
+        let pos = self.effective_sub_pos();
+        let changed = {
+            let mut s = self.state.borrow_mut();
+            std::mem::replace(&mut s.applied_sub_pos, pos) != pos
+        };
+        if changed {
+            self.mpv.set_string("sub-pos", &pos.to_string());
+            self.relayout_overlay();
+        }
     }
 
     pub fn finish_hide(&self) {
@@ -1286,23 +1331,14 @@ impl Controller {
     fn set_time_labels(&self, position: f64, duration: f64) {
         let elapsed = format_time(position);
         let remaining = if duration > 0.0 { format!("-{}", format_time(duration - position)) } else { "--:--".into() };
-        let (e_changed, r_changed) = {
-            let mut s = self.state.borrow_mut();
-            let e = s.elapsed_text != elapsed;
-            let r = s.remaining_text != remaining;
-            if e {
-                s.elapsed_text = elapsed.clone();
-            }
-            if r {
-                s.remaining_text = remaining.clone();
-            }
-            (e, r)
-        };
-        if e_changed {
+        let mut s = self.state.borrow_mut();
+        if s.elapsed_text != elapsed {
             self.ui.elapsed.setStringValue(&NSString::from_str(&elapsed));
+            s.elapsed_text = elapsed;
         }
-        if r_changed {
+        if s.remaining_text != remaining {
             self.ui.remaining.setStringValue(&NSString::from_str(&remaining));
+            s.remaining_text = remaining;
         }
     }
 
@@ -1623,7 +1659,7 @@ impl Controller {
         } else {
             let Some(screen) = self.window.screen().or_else(|| NSScreen::mainScreen(self.mtm)) else { return };
             let visible = screen.visibleFrame();
-            let aspect = video.map(|(w, h)| w as f64 / h as f64).unwrap_or(16.0 / 9.0);
+            let aspect = video.map_or(16.0 / 9.0, |(w, h)| w as f64 / h as f64);
             let width = (visible.size.width * 0.28).clamp(320.0, 560.0);
             let size = NSSize::new(width.round(), (width / aspect).round());
             let origin =
@@ -1747,7 +1783,8 @@ impl Controller {
         for p in plugins {
             let mut title = p.manifest.name.clone();
             if !p.manifest.version.is_empty() {
-                title.push_str(&format!(" {}", p.manifest.version));
+                title.push(' ');
+                title.push_str(&p.manifest.version);
             }
             if !p.enabled || !self.opts.load_plugins {
                 title.push_str(" (disabled)");
@@ -1789,7 +1826,7 @@ impl Controller {
         match req {
             PluginRequest::Toast { text, seconds } => self.show_toast(&text, seconds),
             PluginRequest::ActionShow { label, command, seconds } => {
-                self.show_action_button(&label, ActionKind::Mpv(command), seconds)
+                self.show_action_button(&label, ActionKind::Mpv(command), seconds);
             }
             PluginRequest::ActionHide => self.hide_action_button(),
             PluginRequest::MenuAdd { id, title, command } => {
@@ -1963,22 +2000,18 @@ impl Controller {
 
     fn update_hdr(&self) {
         let wanted = self.hdr_colorspace();
-        let active = self.state.borrow().hdr_active;
-        if wanted.is_some() == active {
+        let hdr = wanted.is_some();
+        if std::mem::replace(&mut self.state.borrow_mut().hdr_active, hdr) == hdr {
             return;
         }
-        self.state.borrow_mut().hdr_active = wanted.is_some();
-        set_layer_edr(&self.video_view, wanted.is_some());
-        match &wanted {
-            Some(_) => {
-                let primaries = self.mpv.get_string("video-params/primaries").unwrap_or_else(|| "bt.2020".into());
-                self.mpv.set_string("target-prim", &primaries);
-                self.mpv.set_string("target-trc", "pq");
-            }
-            None => {
-                self.mpv.set_string("target-prim", "auto");
-                self.mpv.set_string("target-trc", "auto");
-            }
+        set_layer_edr(&self.video_view, hdr);
+        if hdr {
+            let primaries = self.mpv.get_string("video-params/primaries").unwrap_or_else(|| "bt.2020".into());
+            self.mpv.set_string("target-prim", &primaries);
+            self.mpv.set_string("target-trc", "pq");
+        } else {
+            self.mpv.set_string("target-prim", "auto");
+            self.mpv.set_string("target-trc", "auto");
         }
         if let Some(r) = self.renderer.borrow().as_ref() {
             r.set_hdr(wanted);
@@ -2140,6 +2173,8 @@ impl Controller {
         for (k, v) in next.subtitle_options().into_iter().chain(next.language_options()) {
             self.mpv.set_string(k, &v);
         }
+        self.state.borrow_mut().applied_sub_pos = next.sub_position;
+        self.apply_sub_lift();
         if previous.quality != next.quality && self.opts.quality.is_none() {
             let _ = self.mpv.command(&["apply-profile", "default"]);
             for (k, v) in next.quality.mpv_options() {
@@ -2179,7 +2214,7 @@ impl Controller {
                             w.set_deepl_status(&status);
                         }
                     }
-                })
+                });
             });
         });
     }
@@ -2189,7 +2224,7 @@ impl Controller {
             match outcome {
                 updater::InstallOutcome::Installed(v) => self.show_toast(&trf(T::UpdatedTo, &v), 4.0),
                 updater::InstallOutcome::NotInstalled { expected } => {
-                    self.show_toast(&trf(T::UpdateNotInstalled, &expected), 6.0)
+                    self.show_toast(&trf(T::UpdateNotInstalled, &expected), 6.0);
                 }
             }
         }
@@ -2367,7 +2402,7 @@ fn show_info(json: &str) -> Option<ShowInfo> {
     }
     Some(ShowInfo {
         title,
-        episode: v.get("episode").and_then(|e| e.as_u64()).map(|e| e as u32),
+        episode: v.get("episode").and_then(serde_json::Value::as_u64).map(|e| e as u32),
         episode_title: v.get("episode_title").and_then(|t| t.as_str()).map(str::to_owned),
     })
 }

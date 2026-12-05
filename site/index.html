@@ -64,7 +64,7 @@
 
 <header class="nav">
   <div class="wrap nav__bar">
-    <a class="brand" href="#top" aria-label="Vega home"><img src="favicon.png" alt="" width="28" height="28">Vega</a>
+    <a class="brand" href="#top" aria-label="Vega home"><img src="favicon.png" alt="" width="28" height="28">Vega<span class="brand__jp" lang="ja" aria-hidden="true">織姫星</span></a>
     <nav class="nav__links" aria-label="Sections">
       <a href="#features">Features</a>
       <a href="#anime">Anime</a>
@@ -81,6 +81,7 @@
 
 <main id="main">
   <section class="hero" id="top" aria-labelledby="hero-h">
+    <span class="hero__tate" lang="ja" aria-hidden="true">織姫星 · 映像</span>
     <div class="wrap">
       <a class="pill" href="https://github.com/diegoaybar/vega/releases/latest"><span class="pill__dot" aria-hidden="true"></span><span class="pill__ver" data-version>v0.3.0</span><span>public beta is out</span><span class="pill__more">Release notes →</span></a>
       <h1 id="hero-h"><span class="grad">mpv, with the Apple&nbsp;TV touch.</span></h1>
@@ -91,7 +92,7 @@
       </div>
       <p class="hero__fine">Free and open source · GPL-3.0 · macOS 14+ on Apple silicon</p>
       <div class="shot-frame">
-        <img src="screens/skip-intro.webp" width="2000" height="1475" fetchpriority="high" alt="Vega playing Serial Experiments Lain episode 1 from ani-cli, with glass controls and a Skip Intro button">
+        <img src="screens/skip-intro.webp" width="2000" height="1475" fetchpriority="high" alt="Vega playing Serial Experiments Lain episode 10, Love, from ani-cli, with glass controls and a Skip Intro button">
       </div>
     </div>
   </section>
@@ -110,7 +111,7 @@
   <section class="section" id="features" aria-labelledby="features-h">
     <div class="wrap">
       <div class="head reveal">
-        <span class="eyebrow">Features</span>
+        <span class="eyebrow"><span class="eyebrow__jp" lang="ja" aria-hidden="true">特徴</span>Features</span>
         <h2 id="features-h">Everything you watch, one quiet window.</h2>
         <p>Files, streams and anime from the terminal, in a player that gets out of the way and stays fast.</p>
       </div>
@@ -132,7 +133,7 @@
     <div class="wrap">
       <div class="row reveal">
         <div class="row__text">
-          <span class="eyebrow">Anime</span>
+          <span class="eyebrow"><span class="eyebrow__jp" lang="ja" aria-hidden="true">アニメ</span>Anime</span>
           <h2 id="anime-h">Knows what you’re watching.</h2>
           <p>Play an episode from ani-cli or kari and Vega recognises the show and the episode, names it, and fills in the chapters.</p>
           <ul class="ticks">
@@ -141,7 +142,22 @@
             <li><b>AniList sync</b> marks each episode watched as you finish it.</li>
           </ul>
         </div>
-        <div class="row__media"><img src="screens/anilist-info.webp" width="2000" height="1199" loading="lazy" decoding="async" alt="Vega playing Chobits episode 2, with Chobits, episode 2 of 26 and a 71% AniList score in the title pill"></div>
+        <div class="row__media"><img src="screens/show-info.webp" width="2000" height="1475" loading="lazy" decoding="async" alt="Vega playing Serial Experiments Lain episode 10, Love, with the show and episode title under the controls and English subtitles"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section--tight" id="gallery" aria-labelledby="gallery-h">
+    <div class="wrap">
+      <div class="head reveal">
+        <span class="eyebrow"><span class="eyebrow__jp" lang="ja" aria-hidden="true">画面</span>Screenshots</span>
+        <h2 id="gallery-h">Made for watching.</h2>
+        <p>Neon Genesis Evangelion in Vega: the show and episode under the controls, glass buttons over the picture, and subtitles styled your way.</p>
+      </div>
+      <div class="gallery reveal">
+        <figure class="gallery__main"><img src="screens/evangelion-controls.webp" width="2000" height="1549" loading="lazy" decoding="async" alt="Vega playing Neon Genesis Evangelion episode 11, with glass playback controls, volume and the show and episode title"><figcaption>Controls that show on hover and fade away</figcaption></figure>
+        <figure><img src="screens/evangelion-subtitles.webp" width="2000" height="1549" loading="lazy" decoding="async" alt="Vega playing Neon Genesis Evangelion with English subtitles over Unit-01 running"><figcaption>Subtitles, styled your way</figcaption></figure>
+        <figure><img src="screens/evangelion-credits.webp" width="2000" height="1549" loading="lazy" decoding="async" alt="Vega showing the Japanese ending credits of Neon Genesis Evangelion over the moon"><figcaption>Right to the last credit</figcaption></figure>
       </div>
     </div>
   </section>
@@ -149,7 +165,7 @@
   <section class="section" id="engine" aria-labelledby="engine-h">
     <div class="wrap">
       <div class="head reveal">
-        <span class="eyebrow">Under the hood</span>
+        <span class="eyebrow"><span class="eyebrow__jp" lang="ja" aria-hidden="true">仕組み</span>Under the hood</span>
         <h2 id="engine-h">Native all the way down.</h2>
         <p>An AppKit window around libmpv, with frames handed from the decoder to the screen without a copy. No web view anywhere in the player.</p>
       </div>
@@ -173,7 +189,7 @@
     <div class="wrap">
       <div class="callout reveal">
         <div>
-          <span class="eyebrow">For ani-cli users</span>
+          <span class="eyebrow"><span class="eyebrow__jp" lang="ja" aria-hidden="true">端末</span>For ani-cli users</span>
           <h2 id="anicli-h">ani-cli opens IINA by default. Vega does more.</h2>
           <p>On macOS, ani-cli’s <code>--skip</code> only works with mpv, and IINA gets none of the anime extras. Vega speaks mpv natively.</p>
           <a class="btn btn--ghost" href="ani-cli/">Why ani-cli users switch <i class="fi fi-rr-arrow-right" aria-hidden="true"></i></a>
@@ -212,7 +228,7 @@
   <section class="section" id="faq" aria-labelledby="faq-h">
     <div class="wrap">
       <div class="head reveal">
-        <span class="eyebrow">FAQ</span>
+        <span class="eyebrow"><span class="eyebrow__jp" lang="ja" aria-hidden="true">質問</span>FAQ</span>
         <h2 id="faq-h">Questions, answered.</h2>
       </div>
       <div class="faq reveal">
@@ -229,7 +245,7 @@
 <footer class="footer">
   <div class="wrap">
     <div class="footer__grid">
-      <div><a class="brand" href="#top"><img src="favicon.png" alt="" width="28" height="28">Vega</a><p>A video player for the Mac, built on mpv.</p></div>
+      <div><a class="brand" href="#top"><img src="favicon.png" alt="" width="28" height="28">Vega<span class="brand__jp" lang="ja" aria-hidden="true">織姫星</span></a><p>A video player for the Mac, built on mpv.</p></div>
       <div class="footer__cols">
         <div><h4>Player</h4><ul><li><a href="#features">Features</a></li><li><a href="ani-cli/">For ani-cli</a></li><li><a href="#download">Download</a></li></ul></div>
         <div><h4>Project</h4><ul><li><a href="https://github.com/diegoaybar/vega"><i class="fi fi-brands-github" aria-hidden="true"></i> GitHub</a></li><li><a href="https://github.com/diegoaybar/vega/blob/main/docs/PLUGINS.md">Plugin guide</a></li><li><a href="https://github.com/diegoaybar/vega/issues/new/choose">Report a bug</a></li></ul></div>

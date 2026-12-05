@@ -21,7 +21,7 @@ const CONTROL_X: f64 = 228.0;
 const ROW_H: f64 = 34.0;
 const QUALITIES: [Quality; 3] = [Quality::Efficient, Quality::Balanced, Quality::High];
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SettingsTab {
     General,
     Subtitles,
@@ -261,7 +261,7 @@ fn tab(tabs: &NSTabView, title: &str, view: &NSView) {
 
 fn color_from_hex(hex: &str) -> Retained<NSColor> {
     let v = u32::from_str_radix(hex.trim_start_matches('#'), 16).unwrap_or(0xFFFFFF);
-    let c = |shift: u32| ((v >> shift) & 0xFF) as f64 / 255.0;
+    let c = |shift: u32| f64::from((v >> shift) & 0xFF) / 255.0;
     NSColor::colorWithSRGBRed_green_blue_alpha(c(16), c(8), c(0), 1.0)
 }
 
@@ -301,7 +301,7 @@ impl SettingsWindow {
         let mut general = Form::new(mtm, target);
         let mut language_items: Vec<&str> = vec![tr(T::Automatic)];
         language_items.extend(LANGUAGES.iter().map(|(_, name)| *name));
-        let language_index = LANGUAGES.iter().position(|(c, _)| *c == s.language).map(|i| i + 1).unwrap_or(0);
+        let language_index = LANGUAGES.iter().position(|(c, _)| *c == s.language).map_or(0, |i| i + 1);
         let language = general.popup(tr(T::Language), &language_items, language_index);
         let restart_note = general.note(tr(T::RestartToApply));
         restart_note.setHidden(true);
@@ -326,14 +326,14 @@ impl SettingsWindow {
         let mut subs = Form::new(mtm, target);
         let font_index = SUB_FONTS.iter().position(|f| *f == s.sub_font).unwrap_or(0);
         let sub_font = subs.popup(tr(T::Font), SUB_FONTS, font_index);
-        let sub_size = subs.slider(tr(T::Size), s.sub_size as f64, 24.0, 80.0);
+        let sub_size = subs.slider(tr(T::Size), f64::from(s.sub_size), 24.0, 80.0);
         subs.label(tr(T::Color));
         let sub_color = NSColorWell::initWithFrame(NSColorWell::alloc(mtm), rect(0.0, 0.0, 10.0, 10.0));
         sub_color.setColor(&color_from_hex(&s.sub_color));
         connect(&sub_color, target, sel!(settingsChanged:));
         subs.place(&sub_color, 52.0, 24.0);
         let sub_outline = subs.slider(tr(T::Outline), s.sub_outline, 0.0, 4.0);
-        let sub_position = subs.slider(tr(T::Position), s.sub_position as f64, 60.0, 100.0);
+        let sub_position = subs.slider(tr(T::Position), f64::from(s.sub_position), 60.0, 100.0);
         let sub_bold = subs.checkbox(tr(T::Bold), s.sub_bold);
         let sub_background = subs.checkbox(tr(T::BackgroundBox), s.sub_background);
         let sub_override = subs.checkbox(tr(T::OverrideAss), s.sub_override_ass);
@@ -345,8 +345,7 @@ impl SettingsWindow {
         let translate = trans.popup(tr(T::TranslateSubtitles), &translate_items, translate_index);
         let mut target_items: Vec<&str> = vec![tr(T::Automatic)];
         target_items.extend(TRANSLATE_LANGUAGES.iter().map(|(_, name)| *name));
-        let target_index =
-            TRANSLATE_LANGUAGES.iter().position(|(c, _)| *c == s.translate_to).map(|i| i + 1).unwrap_or(0);
+        let target_index = TRANSLATE_LANGUAGES.iter().position(|(c, _)| *c == s.translate_to).map_or(0, |i| i + 1);
         let translate_to = trans.popup(tr(T::TranslateTo), &target_items, target_index);
         trans.y += 8.0;
         let translator_items = [tr(T::TranslatorApple), tr(T::TranslatorDeepL)];
@@ -510,7 +509,7 @@ impl SettingsWindow {
         let language = if language_index <= 0 {
             "auto".to_owned()
         } else {
-            LANGUAGES.get(language_index as usize - 1).map(|(c, _)| (*c).to_owned()).unwrap_or_else(|| "auto".into())
+            LANGUAGES.get(language_index as usize - 1).map_or_else(|| "auto".into(), |(c, _)| (*c).to_owned())
         };
         self.restart_note.setHidden(language == self.initial_language);
         Settings {
@@ -525,8 +524,7 @@ impl SettingsWindow {
             audio_languages: self.audio_languages.stringValue().to_string().trim().to_owned(),
             sub_font: SUB_FONTS
                 .get(self.sub_font.indexOfSelectedItem().max(0) as usize)
-                .map(|f| (*f).to_owned())
-                .unwrap_or_else(|| base.sub_font.clone()),
+                .map_or_else(|| base.sub_font.clone(), |f| (*f).to_owned()),
             sub_size: self.sub_size.doubleValue().round() as u32,
             sub_color: hex_from_color(&self.sub_color.color()).unwrap_or_else(|| base.sub_color.clone()),
             sub_outline: (self.sub_outline.doubleValue() * 10.0).round() / 10.0,
@@ -540,10 +538,7 @@ impl SettingsWindow {
                 .unwrap_or(TranslateMode::Off),
             translate_to: match self.translate_to.indexOfSelectedItem() {
                 i if i <= 0 => "auto".to_owned(),
-                i => TRANSLATE_LANGUAGES
-                    .get(i as usize - 1)
-                    .map(|(c, _)| (*c).to_owned())
-                    .unwrap_or_else(|| "auto".into()),
+                i => TRANSLATE_LANGUAGES.get(i as usize - 1).map_or_else(|| "auto".into(), |(c, _)| (*c).to_owned()),
             },
             translate_provider: Provider::ALL
                 .get(self.translator.indexOfSelectedItem().max(0) as usize)

@@ -229,7 +229,7 @@ mod tests {
         }
         assert_eq!(decode(&bytes), "はい");
         assert_eq!(decode("[Events]".as_bytes()), "[Events]");
-        let no_bom: Vec<u8> = "[Script Info]\n".encode_utf16().flat_map(|u| u.to_le_bytes()).collect();
+        let no_bom: Vec<u8> = "[Script Info]\n".encode_utf16().flat_map(u16::to_le_bytes).collect();
         assert_eq!(decode(&no_bom), "[Script Info]\n");
     }
 

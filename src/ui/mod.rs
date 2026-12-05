@@ -62,7 +62,7 @@ pub fn run(options: LaunchOptions, paths: Paths) -> i32 {
     let target: &AnyObject = &bridge;
     let menus = menu::install(mtm, &app, target);
     LAUNCH.with(|l| {
-        *l.borrow_mut() = Some(Launch { options, paths, bridge: bridge.clone(), plugins_menu: menus.plugins })
+        *l.borrow_mut() = Some(Launch { options, paths, bridge: bridge.clone(), plugins_menu: menus.plugins });
     });
 
     app.run();

@@ -41,7 +41,7 @@ const MAX_FAILURES: u32 = 4;
 const PREFETCH: u32 = 3;
 const NEAREST: u32 = 3;
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Source {
     pub url: String,
     pub options: Vec<(String, String)>,
@@ -77,12 +77,12 @@ pub fn bucket_of(time: f64, interval: f64) -> u32 {
     if !time.is_finite() || interval <= 0.0 {
         return 0;
     }
-    (time.max(0.0) / interval).floor().min(u32::MAX as f64) as u32
+    (time.max(0.0) / interval).floor().min(f64::from(u32::MAX)) as u32
 }
 
 /// Where to grab bucket `bucket`'s frame: its middle, kept inside the file.
 pub fn bucket_time(bucket: u32, interval: f64, duration: f64) -> f64 {
-    let t = (bucket as f64 + 0.5) * interval;
+    let t = (f64::from(bucket) + 0.5) * interval;
     if duration > 1.0 {
         t.min(duration - 1.0)
     } else {
@@ -196,7 +196,7 @@ struct Shared {
 
 impl Shared {
     fn lock(&self) -> MutexGuard<'_, Inner> {
-        self.inner.lock().unwrap_or_else(|e| e.into_inner())
+        self.inner.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 }
 
@@ -310,7 +310,7 @@ impl Thumbnailer {
     }
 
     fn ensure_thread(&self) {
-        let mut thread = self.thread.lock().unwrap_or_else(|e| e.into_inner());
+        let mut thread = self.thread.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         if thread.is_some() {
             return;
         }
@@ -327,7 +327,7 @@ impl Thumbnailer {
     pub fn stop(&self) -> Option<JoinHandle<()>> {
         self.shared.lock().shutdown = true;
         self.shared.wake.notify_all();
-        self.thread.lock().unwrap_or_else(|e| e.into_inner()).take()
+        self.thread.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take()
     }
 }
 
@@ -408,7 +408,8 @@ fn worker(shared: &Shared, width: u32, notify: Notify) {
                         loaded = None;
                     }
                 }
-                let (next, wait) = shared.wake.wait_timeout(g, IDLE_UNLOAD).unwrap_or_else(|e| e.into_inner());
+                let (next, wait) =
+                    shared.wake.wait_timeout(g, IDLE_UNLOAD).unwrap_or_else(std::sync::PoisonError::into_inner);
                 g = next;
                 if wait.timed_out() && g.next_job().is_none() {
                     if let (Some(m), Some(_)) = (&mpv, loaded.take()) {

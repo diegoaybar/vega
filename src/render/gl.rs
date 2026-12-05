@@ -1,4 +1,4 @@
-#![allow(non_snake_case, dead_code)]
+#![allow(non_snake_case)]
 
 use std::ffi::c_void;
 use std::ptr;
@@ -98,11 +98,11 @@ impl GlContext {
             ];
             let mut pix = ptr::null_mut();
             let mut npix = 0;
-            if unsafe { CGLChoosePixelFormat(attribs.as_ptr(), &mut pix, &mut npix) } != 0 || pix.is_null() {
+            if unsafe { CGLChoosePixelFormat(attribs.as_ptr(), &raw mut pix, &raw mut npix) } != 0 || pix.is_null() {
                 continue;
             }
             let mut ctx = ptr::null_mut();
-            let rc = unsafe { CGLCreateContext(pix, ptr::null_mut(), &mut ctx) };
+            let rc = unsafe { CGLCreateContext(pix, ptr::null_mut(), &raw mut ctx) };
             unsafe { CGLDestroyPixelFormat(pix) };
             if rc != 0 || ctx.is_null() {
                 continue;
@@ -159,7 +159,7 @@ impl Surface {
         set("IOSurfaceBytesPerElement", bytes);
         set("IOSurfacePixelFormat", pixel_format);
 
-        let iosurface = unsafe { IOSurfaceCreate(Retained::as_ptr(&props) as *const c_void) };
+        let iosurface = unsafe { IOSurfaceCreate(Retained::as_ptr(&props).cast::<c_void>()) };
         if iosurface.is_null() {
             return Err(format!("IOSurfaceCreate {width}x{height} failed"));
         }
@@ -171,7 +171,7 @@ impl Surface {
         let mut texture = 0;
         let mut fbo = 0;
         unsafe {
-            glGenTextures(1, &mut texture);
+            glGenTextures(1, &raw mut texture);
             glBindTexture(GL_TEXTURE_RECTANGLE, texture);
             let rc = CGLTexImageIOSurface2D(
                 gl.raw(),
@@ -185,7 +185,7 @@ impl Surface {
                 0,
             );
             glBindTexture(GL_TEXTURE_RECTANGLE, 0);
-            glGenFramebuffers(1, &mut fbo);
+            glGenFramebuffers(1, &raw mut fbo);
             glBindFramebuffer(GL_FRAMEBUFFER, fbo);
             glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_RECTANGLE, texture, 0);
             let status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
@@ -206,8 +206,8 @@ impl Surface {
 impl Drop for Surface {
     fn drop(&mut self) {
         unsafe {
-            glDeleteFramebuffers(1, &self.fbo);
-            glDeleteTextures(1, &self.texture);
+            glDeleteFramebuffers(1, &raw const self.fbo);
+            glDeleteTextures(1, &raw const self.texture);
             CFRelease(self.iosurface);
         }
     }

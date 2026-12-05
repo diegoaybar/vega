@@ -9,6 +9,7 @@
 //! track, so watching again costs nothing.
 
 use std::collections::HashSet;
+use std::fmt::Write as _;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -16,30 +17,11 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::config::{fnv1a, FNV_OFFSET};
 use crate::deepl;
+use crate::settings::Provider;
 use crate::subtitles::{self, Cue};
 use crate::translate::{self, Outcome};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Provider {
-    Apple,
-    DeepL,
-}
-
-impl Provider {
-    pub const ALL: [Provider; 2] = [Provider::Apple, Provider::DeepL];
-
-    pub fn key(self) -> &'static str {
-        match self {
-            Provider::Apple => "apple",
-            Provider::DeepL => "deepl",
-        }
-    }
-
-    pub fn parse(v: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|p| p.key() == v)
-    }
-}
 
 #[derive(Debug, Clone)]
 pub struct Params {
@@ -53,13 +35,13 @@ pub struct Params {
     pub deepl_target: String,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Failure {
     DeepL(deepl::Error),
     Apple(Outcome),
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Event {
     /// The track's language, worked out from many lines.
     Language(String),
@@ -128,17 +110,15 @@ pub fn read_source(source: &str) -> Option<Vec<u8>> {
     }
 }
 
-/// FNV-1a, for cache file names.
-fn hash(text: &str) -> u64 {
-    text.bytes().fold(0xcbf29ce484222325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100000001b3))
-}
-
 fn cache_path(dir: &Path, source: &str, params: &Params) -> PathBuf {
     let target = match params.provider {
         Provider::Apple => params.target.as_str(),
         Provider::DeepL => params.deepl_target.as_str(),
     };
-    dir.join(format!("{:016x}.tsv", hash(&format!("{source}\n{}\n{target}", params.provider.key()))))
+    dir.join(format!(
+        "{:016x}.tsv",
+        fnv1a(FNV_OFFSET, format!("{source}\n{}\n{target}", params.provider.key()).as_bytes())
+    ))
 }
 
 fn escape(s: &str) -> String {
@@ -177,7 +157,10 @@ fn append_cache(path: &Path, lines: &[(String, String)]) {
         let _ = fs::create_dir_all(dir);
     }
     let Ok(mut file) = fs::OpenOptions::new().create(true).append(true).open(path) else { return };
-    let text: String = lines.iter().map(|(a, b)| format!("{}\t{}\n", escape(a), escape(b))).collect();
+    let mut text = String::new();
+    for (a, b) in lines {
+        let _ = writeln!(text, "{}\t{}", escape(a), escape(b));
+    }
     let _ = file.write_all(text.as_bytes());
 }
 

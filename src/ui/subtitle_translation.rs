@@ -5,6 +5,8 @@
 //! rendering of the track is hidden meanwhile. Tracks that come from a file
 //! or URL are translated ahead of playback by `crate::translation`.
 
+use std::fmt::Write as _;
+
 use objc2_foundation::{NSLocale, NSString, NSURL};
 
 use super::{ActionKind, Controller};
@@ -61,11 +63,6 @@ struct SubTrack {
     file: Option<String>,
 }
 
-/// mpv track languages are often ISO 639-2; Translation wants 639-1.
-pub fn translation_language(code: &str) -> String {
-    translate::short_language(code)
-}
-
 /// "es-PE" → "es", but keep Chinese scripts ("zh-Hans").
 fn target_language(code: &str) -> String {
     let mut parts = code.split(['-', '_']);
@@ -89,8 +86,8 @@ fn ass_color(hex: &str) -> String {
 }
 
 /// ASS event text for the translated subtitle, styled like Vega's subtitles.
-pub fn overlay_ass(translated: &str, original: Option<&str>, s: &Settings, res_x: f64) -> String {
-    let y = OSD_HEIGHT * s.sub_position as f64 / 100.0 - SUB_MARGIN;
+pub fn overlay_ass(translated: &str, original: Option<&str>, s: &Settings, sub_pos: u32, res_x: f64) -> String {
+    let y = OSD_HEIGHT * f64::from(sub_pos) / 100.0 - SUB_MARGIN;
     let mut out = format!(
         "{{\\an2\\pos({:.0},{:.0})\\fn{}\\fs{}\\b{}\\bord{:.1}\\shad1\\1c{}\\3c&H000000&\\4c&H000000&\\4a&H80&}}{}",
         res_x / 2.0,
@@ -103,8 +100,8 @@ pub fn overlay_ass(translated: &str, original: Option<&str>, s: &Settings, res_x
         ass_escape(translated)
     );
     if let Some(original) = original.filter(|o| !o.trim().is_empty()) {
-        let small = (s.sub_size as f64 * 0.72).round();
-        out.push_str(&format!("\\N{{\\fs{small}\\1a&H40&\\b0}}{}", ass_escape(original)));
+        let small = (f64::from(s.sub_size) * 0.72).round();
+        let _ = write!(out, "\\N{{\\fs{small}\\1a&H40&\\b0}}{}", ass_escape(original));
     }
     out
 }
@@ -181,7 +178,7 @@ impl Controller {
                 main_async(move || {
                     crate::ui::with_controller(|c| {
                         c.translation.borrow_mut().file_languages.insert(file, language);
-                    })
+                    });
                 });
             });
         }
@@ -237,7 +234,7 @@ impl Controller {
         let mode = self.settings.borrow().translate;
         let sid = self.track_id("sid");
         let track = sid.and_then(|id| self.sub_tracks().into_iter().find(|t| t.id == id));
-        let lang = track.as_ref().map(|t| translation_language(&t.lang)).unwrap_or_default();
+        let lang = track.as_ref().map(|t| translate::short_language(&t.lang)).unwrap_or_default();
         let file = track.as_ref().and_then(|t| t.file.clone());
         let api_key = self.deepl_key();
         let (target, deepl_target) = self.translation_targets();
@@ -265,8 +262,8 @@ impl Controller {
             l.blocked = false;
         }
         let Some(file) = file.filter(|_| !id.is_empty()) else { return };
-        let provider = if api_key.is_some() { translation::Provider::DeepL } else { translation::Provider::Apple };
-        if provider == translation::Provider::Apple && !translate::available() {
+        let provider = if api_key.is_some() { Provider::DeepL } else { Provider::Apple };
+        if provider == Provider::Apple && !translate::available() {
             return;
         }
         let params = translation::Params {
@@ -403,7 +400,7 @@ impl Controller {
             Ok(_) => {}
             Err(Failure::Apple(Outcome::Failed(e))) => eprintln!("vega: translation failed: {e}"),
             Err(Failure::DeepL(e @ (deepl::Error::Busy | deepl::Error::Other(_)))) => {
-                eprintln!("vega: DeepL: {e:?}")
+                eprintln!("vega: DeepL: {e:?}");
             }
             Err(Failure::Apple(Outcome::NeedsDownload(_) | Outcome::Unsupported(_))) if !track_level => {
                 // A guess from one short line; leave this line as it is.
@@ -456,7 +453,7 @@ impl Controller {
                         );
                     }
                     Outcome::Unsupported(pair) => {
-                        self.show_toast(&trf(T::TranslationUnsupported, &pair.replace('>', " → ")), 5.0)
+                        self.show_toast(&trf(T::TranslationUnsupported, &pair.replace('>', " → ")), 5.0);
                     }
                     Outcome::Unavailable => self.show_toast(tr(T::TranslationNeedsMacos), 5.0),
                     Outcome::Done(_) | Outcome::Failed(_) => {}
@@ -471,29 +468,16 @@ impl Controller {
         if self.translation.borrow().overlay == wanted {
             return;
         }
-        match text {
-            Some(t) => {
-                let b = self.root.bounds();
-                let aspect = if b.size.height > 0.0 { b.size.width / b.size.height } else { 16.0 / 9.0 };
-                let res_x = (OSD_HEIGHT * aspect).round();
-                let data = overlay_ass(t, original, &self.settings.borrow(), res_x);
-                self.command(&[
-                    "osd-overlay",
-                    OVERLAY_ID,
-                    "ass-events",
-                    &data,
-                    &res_x.to_string(),
-                    "720",
-                    "0",
-                    "no",
-                    "no",
-                ]);
-                self.translation.borrow_mut().overlay = wanted;
-            }
-            None => {
-                self.command(&["osd-overlay", OVERLAY_ID, "none", ""]);
-                self.translation.borrow_mut().overlay = None;
-            }
+        if let Some(t) = text {
+            let b = self.root.bounds();
+            let aspect = if b.size.height > 0.0 { b.size.width / b.size.height } else { 16.0 / 9.0 };
+            let res_x = (OSD_HEIGHT * aspect).round();
+            let data = overlay_ass(t, original, &self.settings.borrow(), self.effective_sub_pos(), res_x);
+            self.command(&["osd-overlay", OVERLAY_ID, "ass-events", &data, &res_x.to_string(), "720", "0", "no", "no"]);
+            self.translation.borrow_mut().overlay = wanted;
+        } else {
+            self.command(&["osd-overlay", OVERLAY_ID, "none", ""]);
+            self.translation.borrow_mut().overlay = None;
         }
     }
 
@@ -561,9 +545,9 @@ mod tests {
 
     #[test]
     fn languages() {
-        assert_eq!(translation_language("eng"), "en");
-        assert_eq!(translation_language("ja"), "ja");
-        assert_eq!(translation_language("und"), "");
+        assert_eq!(translate::short_language("eng"), "en");
+        assert_eq!(translate::short_language("ja"), "ja");
+        assert_eq!(translate::short_language("und"), "");
         assert_eq!(target_language("es-PE"), "es");
         assert_eq!(target_language("zh-Hant-TW"), "zh-Hant");
     }
@@ -571,7 +555,7 @@ mod tests {
     #[test]
     fn overlay_is_styled_and_escaped() {
         let s = Settings::default();
-        let ass = overlay_ass("Hola {mundo}\nadiós", Some("Hello"), &s, 1280.0);
+        let ass = overlay_ass("Hola {mundo}\nadiós", Some("Hello"), &s, s.sub_position, 1280.0);
         assert!(ass.starts_with("{\\an2\\pos(640,686)\\fnHelvetica Neue\\fs46\\b1"));
         assert!(ass.contains("Hola \\{mundo\\}\\Nadiós"));
         assert!(ass.contains("\\1c&HFFFFFF&"));

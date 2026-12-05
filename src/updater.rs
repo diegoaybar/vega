@@ -23,7 +23,7 @@ const RETRY_INTERVAL: Duration = Duration::from_secs(60 * 60);
 const STATUS_FILE: &str = "update-status";
 const PENDING_FILE: &str = "pending-install";
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Release {
     pub version: String,
     pub url: String,
@@ -107,7 +107,7 @@ pub fn is_newer(remote: &str, current: &str) -> bool {
 }
 
 pub fn cache_dir() -> PathBuf {
-    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/tmp"));
+    let home = std::env::var_os("HOME").map_or_else(|| PathBuf::from("/tmp"), PathBuf::from);
     home.join("Library/Caches/Vega")
 }
 
@@ -117,7 +117,7 @@ pub fn current_bundle() -> Option<PathBuf> {
 }
 
 /// What the last check found. Persisted so Settings can show it across launches.
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Status {
     /// Unix time of the last check attempt.
     pub checked: u64,
@@ -168,7 +168,7 @@ fn save_status(status: &Status) {
 }
 
 fn now() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
 pub fn due_for_check() -> bool {
@@ -311,7 +311,7 @@ pub fn install_on_exit(staged: &Path, target: &Path, version: &str, relaunch: bo
 }
 
 /// Result of an update installed on the previous quit, checked once at launch.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum InstallOutcome {
     /// The running app is the version that was installed.
     Installed(String),

@@ -58,25 +58,25 @@ extern "C" {
 const RTLD_DEFAULT: *mut c_void = -2isize as *mut c_void;
 
 pub fn run_on_main(context: *mut c_void, work: extern "C" fn(*mut c_void)) {
-    unsafe { dispatch_async_f(&_dispatch_main_q, context, work) };
+    unsafe { dispatch_async_f(&raw const _dispatch_main_q, context, work) };
 }
 
 type MainTask = Box<dyn FnOnce() + Send>;
 
 extern "C" fn run_main_task(ctx: *mut c_void) {
-    let task = unsafe { Box::from_raw(ctx as *mut MainTask) };
+    let task = unsafe { Box::from_raw(ctx.cast::<MainTask>()) };
     task();
 }
 
 pub fn main_async(task: impl FnOnce() + Send + 'static) {
     let boxed: Box<MainTask> = Box::new(Box::new(task));
-    run_on_main(Box::into_raw(boxed) as *mut c_void, run_main_task);
+    run_on_main(Box::into_raw(boxed).cast::<c_void>(), run_main_task);
 }
 
 pub fn colorspace_plist(name: &str) -> Option<CfOwned> {
     let name = NSString::from_str(name);
     unsafe {
-        let space = CGColorSpaceCreateWithName(Retained::as_ptr(&name) as *const c_void);
+        let space = CGColorSpaceCreateWithName(Retained::as_ptr(&name).cast::<c_void>());
         if space.is_null() {
             return None;
         }
@@ -188,7 +188,7 @@ pub fn set_utility_qos() {
 }
 
 pub fn ns_as_cf(s: &NSString) -> *const c_void {
-    s as *const NSString as *const c_void
+    (s as *const NSString).cast::<c_void>()
 }
 
 pub struct DisplaySleepGuard {
@@ -206,7 +206,7 @@ impl DisplaySleepGuard {
                 let kind = NSString::from_str("PreventUserIdleDisplaySleep");
                 let reason = NSString::from_str("Vega is playing video");
                 let mut id = 0u32;
-                let rc = unsafe { IOPMAssertionCreateWithName(ns_as_cf(&kind), 255, ns_as_cf(&reason), &mut id) };
+                let rc = unsafe { IOPMAssertionCreateWithName(ns_as_cf(&kind), 255, ns_as_cf(&reason), &raw mut id) };
                 if rc == 0 {
                     self.id = Some(id);
                 }

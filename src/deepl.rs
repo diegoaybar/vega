@@ -14,7 +14,7 @@ pub const ACCOUNT_URL: &str = "https://www.deepl.com/your-account/keys";
 /// How many lines one request carries; DeepL allows 50.
 pub const BATCH: usize = 25;
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Error {
     /// 401/403: the key is wrong or was revoked.
     Rejected,
@@ -29,7 +29,7 @@ pub enum Error {
     Other(String),
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum KeyStatus {
     Empty,
     Checking,
@@ -104,7 +104,7 @@ fn request(key: &str, path: &str, body: Option<&Value>) -> Result<(u32, String),
             let file = std::env::temp_dir().join(format!(
                 "vega-deepl-{}-{}.json",
                 std::process::id(),
-                std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0)
+                std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos())
             ));
             std::fs::write(&file, b.to_string()).map_err(|e| Error::Other(e.to_string()))?;
             Some(file)

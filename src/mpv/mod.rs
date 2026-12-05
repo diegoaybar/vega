@@ -162,7 +162,8 @@ impl Mpv {
 
     pub fn expand_text(&self, text: &str) -> Option<String> {
         let mut node = ffi::mpv_node { u: ffi::mpv_node_value { int64: 0 }, format: ffi::MPV_FORMAT_NONE };
-        let rc = Self::with_args(&["expand-text", text], |p| unsafe { ffi::mpv_command_ret(self.raw(), p, &mut node) });
+        let rc =
+            Self::with_args(&["expand-text", text], |p| unsafe { ffi::mpv_command_ret(self.raw(), p, &raw mut node) });
         if rc < 0 {
             return None;
         }
@@ -171,7 +172,7 @@ impl Mpv {
         } else {
             None
         };
-        unsafe { ffi::mpv_free_node_contents(&mut node) };
+        unsafe { ffi::mpv_free_node_contents(&raw mut node) };
         out
     }
 
@@ -189,59 +190,41 @@ impl Mpv {
     pub fn get_f64(&self, name: &str) -> Option<f64> {
         let n = cstring(name);
         let mut v: f64 = 0.0;
-        let rc = unsafe {
-            ffi::mpv_get_property(self.raw(), n.as_ptr(), ffi::MPV_FORMAT_DOUBLE, (&mut v as *mut f64).cast())
-        };
+        let rc = unsafe { ffi::mpv_get_property(self.raw(), n.as_ptr(), ffi::MPV_FORMAT_DOUBLE, (&raw mut v).cast()) };
         (rc >= 0).then_some(v)
     }
 
     pub fn get_i64(&self, name: &str) -> Option<i64> {
         let n = cstring(name);
         let mut v: i64 = 0;
-        let rc = unsafe {
-            ffi::mpv_get_property(self.raw(), n.as_ptr(), ffi::MPV_FORMAT_INT64, (&mut v as *mut i64).cast())
-        };
+        let rc = unsafe { ffi::mpv_get_property(self.raw(), n.as_ptr(), ffi::MPV_FORMAT_INT64, (&raw mut v).cast()) };
         (rc >= 0).then_some(v)
     }
 
     pub fn get_bool(&self, name: &str) -> Option<bool> {
         let n = cstring(name);
         let mut v: c_int = 0;
-        let rc = unsafe {
-            ffi::mpv_get_property(self.raw(), n.as_ptr(), ffi::MPV_FORMAT_FLAG, (&mut v as *mut c_int).cast())
-        };
+        let rc = unsafe { ffi::mpv_get_property(self.raw(), n.as_ptr(), ffi::MPV_FORMAT_FLAG, (&raw mut v).cast()) };
         (rc >= 0).then_some(v != 0)
     }
 
     pub fn set_f64(&self, name: &str, value: f64) {
         let n = cstring(name);
         let mut v = value;
-        unsafe {
-            ffi::mpv_set_property_async(self.raw(), 0, n.as_ptr(), ffi::MPV_FORMAT_DOUBLE, (&mut v as *mut f64).cast())
-        };
+        unsafe { ffi::mpv_set_property_async(self.raw(), 0, n.as_ptr(), ffi::MPV_FORMAT_DOUBLE, (&raw mut v).cast()) };
     }
 
     pub fn set_bool(&self, name: &str, value: bool) {
         let n = cstring(name);
         let mut v: c_int = value.into();
-        unsafe {
-            ffi::mpv_set_property_async(self.raw(), 0, n.as_ptr(), ffi::MPV_FORMAT_FLAG, (&mut v as *mut c_int).cast())
-        };
+        unsafe { ffi::mpv_set_property_async(self.raw(), 0, n.as_ptr(), ffi::MPV_FORMAT_FLAG, (&raw mut v).cast()) };
     }
 
     pub fn set_string(&self, name: &str, value: &str) {
         let n = cstring(name);
         let v = cstring(value);
         let mut p: *const c_char = v.as_ptr();
-        unsafe {
-            ffi::mpv_set_property_async(
-                self.raw(),
-                0,
-                n.as_ptr(),
-                ffi::MPV_FORMAT_STRING,
-                (&mut p as *mut *const c_char).cast(),
-            )
-        };
+        unsafe { ffi::mpv_set_property_async(self.raw(), 0, n.as_ptr(), ffi::MPV_FORMAT_STRING, (&raw mut p).cast()) };
     }
 
     pub fn observe(&self, id: u64, name: &str, format: Format) {
@@ -283,13 +266,13 @@ impl Mpv {
     pub fn screenshot_raw(&self) -> Option<RawImage> {
         let mut node = ffi::mpv_node { u: ffi::mpv_node_value { int64: 0 }, format: ffi::MPV_FORMAT_NONE };
         let rc = Self::with_args(&["screenshot-raw", "video"], |p| unsafe {
-            ffi::mpv_command_ret(self.raw(), p, &mut node)
+            ffi::mpv_command_ret(self.raw(), p, &raw mut node)
         });
         if rc < 0 {
             return None;
         }
         let image = unsafe { raw_image_from_node(&node) };
-        unsafe { ffi::mpv_free_node_contents(&mut node) };
+        unsafe { ffi::mpv_free_node_contents(&raw mut node) };
         image
     }
 }

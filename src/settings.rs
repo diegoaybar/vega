@@ -3,7 +3,6 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use crate::config::Quality;
-pub use crate::translation::Provider;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Settings {
@@ -143,13 +142,12 @@ impl Settings {
 
     pub fn save(&self, config_dir: &Path) -> io::Result<()> {
         fs::create_dir_all(config_dir)?;
-        // It may hold a DeepL key, so only the user can read it.
-        use std::io::Write;
-        use std::os::unix::fs::OpenOptionsExt;
         let path = Self::path(config_dir);
-        let mut file = fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&path)?;
+        fs::write(&path, self.serialize())?;
+        // It may hold a DeepL key, so only the user can read it.
+        #[cfg(unix)]
         fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
-        file.write_all(self.serialize().as_bytes())
+        Ok(())
     }
 
     pub fn parse(text: &str) -> Self {
@@ -169,13 +167,13 @@ impl Settings {
                 "click-to-pause" => s.click_to_pause = parse_bool(value).unwrap_or(s.click_to_pause),
                 "audio-languages" => s.audio_languages = value.to_owned(),
                 "sub-font" if !value.is_empty() => s.sub_font = value.to_owned(),
-                "sub-size" => s.sub_size = value.parse().map(|v: u32| v.clamp(20, 90)).unwrap_or(s.sub_size),
+                "sub-size" => s.sub_size = value.parse().map_or(s.sub_size, |v: u32| v.clamp(20, 90)),
                 "sub-color" => s.sub_color = normalize_color(value).unwrap_or(s.sub_color),
-                "sub-outline" => s.sub_outline = value.parse().map(|v: f64| v.clamp(0.0, 5.0)).unwrap_or(s.sub_outline),
+                "sub-outline" => s.sub_outline = value.parse().map_or(s.sub_outline, |v: f64| v.clamp(0.0, 5.0)),
                 "sub-background" => s.sub_background = parse_bool(value).unwrap_or(s.sub_background),
                 "sub-bold" => s.sub_bold = parse_bool(value).unwrap_or(s.sub_bold),
                 "sub-position" => {
-                    s.sub_position = value.parse().map(|v: u32| v.clamp(50, 100)).unwrap_or(s.sub_position)
+                    s.sub_position = value.parse().map_or(s.sub_position, |v: u32| v.clamp(50, 100));
                 }
                 "sub-override-ass" => s.sub_override_ass = parse_bool(value).unwrap_or(s.sub_override_ass),
                 "translate" => s.translate = TranslateMode::parse(value).unwrap_or(s.translate),
@@ -247,6 +245,27 @@ impl Settings {
             opts.push(("alang", self.audio_languages.replace(' ', "")));
         }
         opts
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Provider {
+    Apple,
+    DeepL,
+}
+
+impl Provider {
+    pub const ALL: [Provider; 2] = [Provider::Apple, Provider::DeepL];
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Provider::Apple => "apple",
+            Provider::DeepL => "deepl",
+        }
+    }
+
+    pub fn parse(v: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|p| p.key() == v)
     }
 }
 

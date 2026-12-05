@@ -36,7 +36,7 @@ struct Shared {
 
 impl Shared {
     fn update(&self, f: impl FnOnce(&mut State)) {
-        let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        let mut s = self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         f(&mut s);
         self.wake.notify_one();
     }
@@ -149,12 +149,12 @@ fn create_render_context(mpv: &Mpv, shared: &Arc<Shared>) -> Result<RenderContex
         ffi::mpv_render_param { type_: ffi::MPV_RENDER_PARAM_API_TYPE, data: api.as_ptr() as *mut c_void },
         ffi::mpv_render_param {
             type_: ffi::MPV_RENDER_PARAM_OPENGL_INIT_PARAMS,
-            data: (&mut init as *mut _) as *mut c_void,
+            data: (&raw mut init).cast::<c_void>(),
         },
         ffi::mpv_render_param { type_: ffi::MPV_RENDER_PARAM_INVALID, data: ptr::null_mut() },
     ];
     let mut ctx = ptr::null_mut();
-    let rc = unsafe { ffi::mpv_render_context_create(&mut ctx, mpv.raw(), params.as_mut_ptr()) };
+    let rc = unsafe { ffi::mpv_render_context_create(&raw mut ctx, mpv.raw(), params.as_mut_ptr()) };
     if rc < 0 || ctx.is_null() {
         return Err(format!("mpv_render_context_create failed ({rc})"));
     }
@@ -189,9 +189,9 @@ fn render_thread(mpv: &Mpv, layer: &CALayer, shared: &Arc<Shared>, ready: mpsc::
 
     loop {
         let (frame, redraw, width, height, visible, hdr) = {
-            let mut s = shared.state.lock().unwrap_or_else(|e| e.into_inner());
+            let mut s = shared.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             while !s.frame_pending && !s.redraw && !s.shutdown {
-                s = shared.wake.wait(s).unwrap_or_else(|e| e.into_inner());
+                s = shared.wake.wait(s).unwrap_or_else(std::sync::PoisonError::into_inner);
             }
             if s.shutdown {
                 break;
@@ -282,12 +282,9 @@ fn draw(render: &RenderContext, surface: &gl::Surface, immediate: bool) {
     let mut flip: i32 = 0;
     let mut block: i32 = (!immediate).into();
     let mut params = [
-        ffi::mpv_render_param { type_: ffi::MPV_RENDER_PARAM_OPENGL_FBO, data: (&mut fbo as *mut _) as *mut c_void },
-        ffi::mpv_render_param { type_: ffi::MPV_RENDER_PARAM_FLIP_Y, data: (&mut flip as *mut i32).cast() },
-        ffi::mpv_render_param {
-            type_: ffi::MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME,
-            data: (&mut block as *mut i32).cast(),
-        },
+        ffi::mpv_render_param { type_: ffi::MPV_RENDER_PARAM_OPENGL_FBO, data: (&raw mut fbo).cast::<c_void>() },
+        ffi::mpv_render_param { type_: ffi::MPV_RENDER_PARAM_FLIP_Y, data: (&raw mut flip).cast() },
+        ffi::mpv_render_param { type_: ffi::MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME, data: (&raw mut block).cast() },
         ffi::mpv_render_param { type_: ffi::MPV_RENDER_PARAM_INVALID, data: ptr::null_mut() },
     ];
     unsafe { ffi::mpv_render_context_render(render.0, params.as_mut_ptr()) };
@@ -297,11 +294,8 @@ fn skip_frame(render: &RenderContext) {
     let mut skip: i32 = 1;
     let mut block: i32 = 0;
     let mut params = [
-        ffi::mpv_render_param { type_: MPV_RENDER_PARAM_SKIP_RENDERING, data: (&mut skip as *mut i32).cast() },
-        ffi::mpv_render_param {
-            type_: ffi::MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME,
-            data: (&mut block as *mut i32).cast(),
-        },
+        ffi::mpv_render_param { type_: MPV_RENDER_PARAM_SKIP_RENDERING, data: (&raw mut skip).cast() },
+        ffi::mpv_render_param { type_: ffi::MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME, data: (&raw mut block).cast() },
         ffi::mpv_render_param { type_: ffi::MPV_RENDER_PARAM_INVALID, data: ptr::null_mut() },
     ];
     unsafe { ffi::mpv_render_context_render(render.0, params.as_mut_ptr()) };
@@ -312,7 +306,7 @@ fn present(layer: &CALayer, iosurface: *mut c_void) {
     unsafe {
         let _: () = msg_send![transaction, begin];
         let _: () = msg_send![transaction, setDisableActions: true];
-        let _: () = msg_send![layer, setContents: iosurface as *mut AnyObject];
+        let _: () = msg_send![layer, setContents: iosurface.cast::<AnyObject>()];
         let _: () = msg_send![transaction, commit];
     }
 }

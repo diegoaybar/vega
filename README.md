@@ -26,7 +26,7 @@
 </p>
 
 <p align="center">
-  <img src="site/screens/skip-intro.webp" width="820" alt="Vega playing Serial Experiments Lain from ani-cli, with glass controls and a Skip Intro button">
+  <img src="site/screens/skip-intro.webp" width="820" alt="Vega playing Serial Experiments Lain episode 10 from ani-cli, with glass controls and a Skip Intro button">
 </p>
 
 > **Public beta.** Vega 0.2 is the first public test build. Please
@@ -74,6 +74,14 @@
 * **Plugins:** mpv script folders plus a small message protocol for native UI.
   See [docs/PLUGINS.md](docs/PLUGINS.md).
 
+<p align="center">
+  <img src="site/screens/evangelion-controls.webp" width="820" alt="Vega playing Neon Genesis Evangelion episode 11, with glass playback controls and the show and episode title">
+</p>
+<p align="center">
+  <img src="site/screens/evangelion-subtitles.webp" width="405" alt="Vega playing Neon Genesis Evangelion with English subtitles over Unit-01 running">
+  <img src="site/screens/evangelion-credits.webp" width="405" alt="Vega showing the Japanese ending credits of Neon Genesis Evangelion">
+</p>
+
 ## How it's built
 
 Vega is a native Mac app written in Rust (about 11,000 lines) around
@@ -114,7 +122,7 @@ Requires macOS 14 or later on Apple silicon.
 ## Use with ani-cli and kari
 
 <p align="center">
-  <img src="site/screens/anilist-info.webp" width="720" alt="Vega playing Chobits episode 2, with the show, episode and AniList score in the title pill">
+  <img src="site/screens/show-info.webp" width="720" alt="Vega playing Serial Experiments Lain episode 10, with the show and episode under the controls and English subtitles">
 </p>
 
 On macOS, ani-cli opens IINA by default, and ani-cli's `--skip` only works with

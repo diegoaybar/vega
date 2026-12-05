@@ -1,6 +1,10 @@
+// Only the macOS front end uses much of the shared code.
+#![cfg_attr(not(target_os = "macos"), allow(dead_code, unused_imports))]
+
 mod cli;
 mod config;
 mod deepl;
+#[cfg(unix)]
 mod discord;
 mod i18n;
 #[cfg(target_os = "macos")]
@@ -16,6 +20,7 @@ mod sys;
 mod thumbs;
 #[cfg(target_os = "macos")]
 mod translate;
+#[cfg(target_os = "macos")]
 mod translation;
 #[cfg(target_os = "macos")]
 mod ui;
@@ -49,7 +54,10 @@ fn main() -> ExitCode {
         }
         Command::InstallShims(dir) => report(install_shims(dir.unwrap_or_else(|| paths.shims_dir.clone()))),
         Command::Plugins(sub) => report(plugins(sub, &paths)),
+        #[cfg(unix)]
         Command::DiscordIpc { app_id, state_file } => discord::run(&app_id, &state_file),
+        #[cfg(not(unix))]
+        Command::DiscordIpc { .. } => report(Err("Discord Rich Presence needs macOS or Linux".into())),
         Command::Play(options) => play(options, paths),
     }
 }

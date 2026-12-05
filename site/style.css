@@ -287,3 +287,24 @@ td.no::before { content: "—  "; }
 
 /* inline code in prose */
 p code, li code, h3 code, td code, th code, .hero__lead code { padding: 1px 6px; border-radius: 6px; background: rgba(255, 255, 255, 0.07); color: var(--ink); font-size: 0.88em; }
+
+/* A light Japanese touch: Vega is 織姫星 (Orihime), the weaver star of Tanabata. */
+.brand__jp { margin-left: 2px; padding-left: 10px; border-left: 1px solid var(--line-hi); color: var(--muted); font: 500 11px/1 var(--font-jp); letter-spacing: 0.25em; }
+.eyebrow__jp { margin-right: 10px; font-family: var(--font-jp); letter-spacing: 0.12em; opacity: 0.75; }
+.hero__tate {
+  position: absolute; top: 120px; right: max(24px, calc(50% - 580px)); z-index: -1;
+  writing-mode: vertical-rl; font: 500 15px/1 var(--font-jp); letter-spacing: 0.6em;
+  color: var(--accent); opacity: 0.35; pointer-events: none; user-select: none;
+}
+@media (max-width: 960px) { .hero__tate, .brand__jp { display: none; } }
+
+/* screenshot gallery: one large shot, two beside it */
+.gallery { display: grid; grid-template-columns: 2fr 1fr; grid-template-rows: auto auto; align-items: start; gap: 16px 20px; }
+.gallery figure { margin: 0; display: grid; gap: 10px; align-content: start; }
+.gallery__main { grid-row: span 2; }
+.gallery img { border-radius: 14px; filter: drop-shadow(0 24px 48px rgba(30, 40, 140, 0.3)); }
+.gallery figcaption { font-size: 14px; color: var(--muted); text-align: center; }
+@media (max-width: 960px) {
+  .gallery { grid-template-columns: 1fr; grid-template-rows: none; }
+  .gallery__main { grid-row: auto; }
+}

@@ -75,14 +75,14 @@ fn library_dirs() -> Vec<PathBuf> {
     if let Ok(dir) = env::var("MPV_LIB_DIR") {
         dirs.push(PathBuf::from(dir));
     }
-    if let Some(dir) = pkg_config_libdir() {
-        dirs.push(dir);
+    if let Some(dir) = capture("pkg-config", &["--variable=libdir", "mpv"]) {
+        dirs.push(PathBuf::from(dir));
     }
     if let Ok(prefix) = env::var("HOMEBREW_PREFIX") {
         dirs.push(Path::new(&prefix).join("lib"));
     }
-    if let Some(prefix) = brew_prefix() {
-        dirs.push(prefix.join("lib"));
+    if let Some(prefix) = capture("brew", &["--prefix"]) {
+        dirs.push(Path::new(&prefix).join("lib"));
     }
     if let Ok(home) = env::var("HOME") {
         dirs.push(Path::new(&home).join(".homebrew/lib"));
@@ -91,22 +91,4 @@ fn library_dirs() -> Vec<PathBuf> {
     dirs.push(PathBuf::from("/usr/local/lib"));
     dirs.push(PathBuf::from("/opt/local/lib"));
     dirs
-}
-
-fn pkg_config_libdir() -> Option<PathBuf> {
-    let out = Command::new("pkg-config").args(["--variable=libdir", "mpv"]).output().ok()?;
-    if !out.status.success() {
-        return None;
-    }
-    let dir = String::from_utf8(out.stdout).ok()?.trim().to_owned();
-    (!dir.is_empty()).then(|| PathBuf::from(dir))
-}
-
-fn brew_prefix() -> Option<PathBuf> {
-    let out = Command::new("brew").arg("--prefix").output().ok()?;
-    if !out.status.success() {
-        return None;
-    }
-    let dir = String::from_utf8(out.stdout).ok()?.trim().to_owned();
-    (!dir.is_empty()).then(|| PathBuf::from(dir))
 }
