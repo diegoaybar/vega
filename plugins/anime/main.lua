@@ -123,10 +123,11 @@ local ANILIST = "https://graphql.anilist.co"
 
 local SEARCH = [[
 query ($search: String) {
-  Page(perPage: 1) {
+  Page(perPage: 5) {
     media(search: $search, type: ANIME, sort: SEARCH_MATCH) {
       id idMal episodes countryOfOrigin siteUrl
       title { romaji english native }
+      synonyms
       coverImage { large }
       nextAiringEpisode { episode timeUntilAiring }
       streamingEpisodes { title }
@@ -153,6 +154,49 @@ local function anilist(query, variables, token, callback)
     curl(args, function(body)
         callback(body and utils.parse_json(body) or nil)
     end, stdin)
+end
+
+local function tokens(s)
+    local out = {}
+    s = tostring(s or ""):lower():gsub("'", ""):gsub("\226\128\153", "") -- ' and ’
+    for w in s:gmatch("[%w\128-\255]+") do
+        local noise = w == "season" or w == "the" or w == "part" or w == "cour" or w:match("^%d+%a%a$")
+        if not w:match("^%d+$") and not noise then out[w] = true end
+    end
+    return out
+end
+
+-- How well one of a result's titles matches the searched show, 0 to 1: the
+-- share of words found both ways, so "Dark" isn't taken for "Dark
+-- Gathering" nor "Breaking Bad" for an unrelated anime.
+local function match_score(media, show)
+    local wanted = tokens(show)
+    local names = {}
+    for _, t in pairs(media.title or {}) do names[#names + 1] = t end
+    for _, t in ipairs(media.synonyms or {}) do names[#names + 1] = t end
+    local best = 0
+    for _, name in ipairs(names) do
+        local have = tokens(name)
+        local total, found, size = 0, 0, 0
+        for w in pairs(wanted) do
+            total = total + 1
+            if have[w] then found = found + 1 end
+        end
+        for _ in pairs(have) do size = size + 1 end
+        if total == 0 then return 1 end
+        best = math.max(best, math.min(found / total, found / math.max(size, 1)))
+    end
+    return best
+end
+
+-- AniList's closest result, if it is close enough.
+local function best_match(results, show)
+    local pick, best = nil, 0.59
+    for _, media in ipairs(results or {}) do
+        local score = match_score(media, show)
+        if score > best then pick, best = media, score end
+    end
+    return pick
 end
 
 local function display_title(media)
@@ -414,7 +458,7 @@ local function identify()
     log(string.format("looking up '%s' episode %s", show, tostring(episode)))
     anilist(SEARCH, { search = show }, nil, function(data)
         local media = data and data.data and data.data.Page and data.data.Page.media
-        media = media and media[1]
+        media = best_match(media, show)
         if current ~= state then
             return
         end

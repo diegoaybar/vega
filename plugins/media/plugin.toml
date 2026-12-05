@@ -1,0 +1,11 @@
+id = "media"
+name = "Movies & TV"
+version = "1.0"
+author = "Vega"
+description = "Recognizes movies and series that aren't anime: shows the episode's name and gives Discord the poster. Movies come from Cinemeta, series from TVmaze."
+
+[options.lookup_streams]
+type = "bool"
+label = "Also look up online videos"
+help = "Off: only files and titles that name a year or an episode (S01E02) are looked up, so a random online video isn't taken for a movie."
+default = false

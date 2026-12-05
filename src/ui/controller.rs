@@ -56,6 +56,7 @@ const PROP_IDLE: u64 = 9;
 const PROP_CACHE_PAUSE: u64 = 10;
 const PROP_SEEKING: u64 = 11;
 const PROP_ANIME: u64 = 12;
+const PROP_MEDIA: u64 = 13;
 
 const OBSERVED: &[(u64, &str, Format)] = &[
     (PROP_PAUSE, "pause", Format::Flag),
@@ -70,6 +71,7 @@ const OBSERVED: &[(u64, &str, Format)] = &[
     (PROP_CACHE_PAUSE, "paused-for-cache", Format::Flag),
     (PROP_SEEKING, "seeking", Format::Flag),
     (PROP_ANIME, "user-data/vega/anime", Format::String),
+    (PROP_MEDIA, "user-data/vega/media", Format::String),
     (subtitle_translation::PROP_SUB_TEXT, "sub-text", Format::String),
     (subtitle_translation::PROP_TRACKS, "track-list/count", Format::Double),
     (subtitle_translation::PROP_SID, "sid", Format::String),
@@ -137,8 +139,10 @@ struct PluginItem {
 
 #[derive(Default)]
 struct State {
-    /// The show the Anime plugin recognized, if any.
-    show: Option<ShowInfo>,
+    /// What the Anime plugin recognized, which takes precedence, and what
+    /// the Movies & TV plugin did.
+    anime: Option<ShowInfo>,
+    media: Option<ShowInfo>,
     /// The title as shown: the show and episode, or mpv's media title.
     display_title: String,
     paused: bool,
@@ -669,7 +673,11 @@ impl Controller {
                 self.refresh_title();
             }
             PROP_ANIME => {
-                self.state.borrow_mut().show = show_info(value.as_str().unwrap_or(""));
+                self.state.borrow_mut().anime = show_info(value.as_str().unwrap_or(""));
+                self.refresh_title();
+            }
+            PROP_MEDIA => {
+                self.state.borrow_mut().media = show_info(value.as_str().unwrap_or(""));
                 self.refresh_title();
             }
             PROP_VOLUME => {
@@ -762,11 +770,11 @@ impl Controller {
     }
 
     /// Shows "Serial Experiments Lain" with "Episode 3 · Psyche" under it
-    /// when the Anime plugin knows the show; else mpv's media title.
+    /// when a plugin recognized the show or movie; else mpv's media title.
     fn refresh_title(&self) {
         let (main, line) = {
             let s = self.state.borrow();
-            match &s.show {
+            match s.anime.as_ref().or(s.media.as_ref()) {
                 Some(show) => (show.title.clone(), show.line()),
                 None if s.title.is_empty() => ("Vega".to_owned(), None),
                 None => (s.title.clone(), None),
@@ -1397,7 +1405,8 @@ impl Controller {
             self.ui.preview.hide();
             self.thumbs.end_hover();
             self.ui.title.setHidden(false);
-            self.ui.episode.setHidden(self.state.borrow().show.is_none());
+            let s = self.state.borrow();
+            self.ui.episode.setHidden(s.anime.as_ref().or(s.media.as_ref()).and_then(ShowInfo::line).is_none());
         }
     }
 
@@ -2302,18 +2311,31 @@ fn chapter_at(chapters: &[(f64, String)], time: f64) -> &str {
     chapters.iter().rev().find(|(start, _)| *start <= time).map_or("", |(_, title)| title.as_str())
 }
 
-/// A recognized show, from the Anime plugin's `user-data/vega/anime`.
+/// A recognized show or movie, from `user-data/vega/anime` (Anime plugin)
+/// or `user-data/vega/media` (Movies & TV plugin).
 #[derive(Debug, Clone, PartialEq)]
 struct ShowInfo {
     title: String,
+    season: Option<u32>,
     episode: Option<u32>,
     episode_title: Option<String>,
+    year: Option<u32>,
 }
 
 impl ShowInfo {
-    /// "Episode 3 · Psyche", "Episode 3", or the episode's name alone.
+    /// "Episode 3 · Psyche", "Season 2 · Episode 5", the episode's name
+    /// alone, or a movie's year.
     fn line(&self) -> Option<String> {
-        let number = self.episode.map(|n| trf(T::EpisodeN, &n.to_string()));
+        let number = self.episode.map(|n| {
+            let episode = trf(T::EpisodeN, &n.to_string());
+            match self.season {
+                Some(season) => format!("{} · {episode}", trf(T::SeasonN, &season.to_string())),
+                None => episode,
+            }
+        });
+        if number.is_none() && self.episode_title.is_none() {
+            return self.year.map(|y| y.to_string());
+        }
         match (number, self.episode_title.as_deref().filter(|t| !t.is_empty())) {
             (Some(n), Some(t)) => Some(format!("{n} · {t}")),
             (Some(n), None) => Some(n),
@@ -2338,10 +2360,13 @@ fn show_info(json: &str) -> Option<ShowInfo> {
     if title.is_empty() {
         return None;
     }
+    let number = |key: &str| v.get(key).and_then(serde_json::Value::as_u64).map(|n| n as u32);
     Some(ShowInfo {
         title,
-        episode: v.get("episode").and_then(serde_json::Value::as_u64).map(|e| e as u32),
+        season: number("season"),
+        episode: number("episode"),
         episode_title: v.get("episode_title").and_then(|t| t.as_str()).map(str::to_owned),
+        year: number("year"),
     })
 }
 
@@ -2439,6 +2464,10 @@ mod tests {
         assert!(show_info("").is_none());
         let quoted = serde_json::to_string(r#"{"title":"Lain","episode":3}"#).unwrap();
         assert_eq!(show_info(&quoted).unwrap().title, "Lain");
+        let series = show_info(r#"{"title":"Dark","season":2,"episode":5,"episode_title":"Lost and Found"}"#).unwrap();
+        assert_eq!(series.line().as_deref(), Some("Season 2 · Episode 5 · Lost and Found"));
+        let movie = show_info(r#"{"title":"Godzilla vs. Biollante","year":1989}"#).unwrap();
+        assert_eq!(movie.line().as_deref(), Some("1989"));
     }
 
     #[test]

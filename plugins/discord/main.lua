@@ -1,6 +1,7 @@
--- Discord: Rich Presence for Vega. Shows "Watching <show>", the episode,
--- the time left (or Paused) and, when the Anime plugin recognized the show,
--- its AniList cover.
+-- Discord: Rich Presence for Vega. Shows "Watching <show>", the episode
+-- and its name, the time left (or Paused) and the poster, when the Anime
+-- plugin (AniList) or the Movies & TV plugin (Cinemeta, TVmaze) recognized
+-- the show or movie.
 --
 -- mpv scripts cannot open Unix sockets, so the connection to Discord
 -- ($TMPDIR/discord-ipc-0) is kept by `vega discord-ipc <app-id> <state-file>`,
@@ -12,7 +13,7 @@
 --   enabled=no         opt in: friends can see what you watch
 --   app_id=            your own Discord application id (optional; Vega's is built in)
 --   show_title=yes     no: "Watching a video" without the title or cover
---   show_cover=yes     AniList cover art for recognized anime
+--   show_cover=yes     cover art for recognized anime, series and movies
 
 local mp = require "mp"
 local utils = require "mp.utils"
@@ -25,9 +26,8 @@ if mp.get_property("platform") == "windows" then return end
 -- after "Watching"). The app_id option overrides it.
 local DEFAULT_APP_ID = "1577915762239086602"
 
--- Art asset key looked up in the Discord application's Rich Presence assets,
--- shown when there is no cover. Optional: without it Discord shows no image.
-local LOGO_ASSET = "vega"
+-- Shown when there is no cover, and small in the corner of one.
+local LOGO = "https://diegoaybar.github.io/vega/icon-512.png"
 
 local opts = {
     enabled = false,
@@ -96,9 +96,31 @@ local function clip(s)
     return s
 end
 
-local function anime()
-    local raw = vega_data("anime")
-    return raw and utils.parse_json(raw) or nil
+-- What a plugin recognized: anime first, then movies and series.
+local function recognized()
+    for _, key in ipairs({ "anime", "media" }) do
+        local raw = vega_data(key)
+        local info = raw and utils.parse_json(raw)
+        if type(info) == "table" and info.title then
+            return info
+        end
+    end
+end
+
+-- "Season 2 · Episode 5 · Lost and Found", "Episode 3 · Psyche", or nil.
+local function episode_line(info)
+    local parts = {}
+    if info.season then parts[#parts + 1] = "Season " .. info.season end
+    if info.episode then parts[#parts + 1] = "Episode " .. info.episode end
+    if info.episode_title and info.episode_title ~= "" then parts[#parts + 1] = info.episode_title end
+    return #parts > 0 and table.concat(parts, " · ") or nil
+end
+
+local function link_label(url)
+    if url:find("anilist%.co") then return "View on AniList" end
+    if url:find("imdb%.com") then return "View on IMDb" end
+    if url:find("tvmaze%.com") then return "View on TVmaze" end
+    return "View details"
 end
 
 local function build_activity()
@@ -110,17 +132,14 @@ local function build_activity()
     local duration = mp.get_property_number("duration")
     local speed = mp.get_property_number("speed", 1)
     local a = { type = 3 } -- "Watching"
-    local info = anime()
+    local info = recognized()
 
     if opts.show_title then
-        if info and info.title then
-            a.details = clip(info.title)
-            if info.episode then
-                a.state = string.format("Episode %d", info.episode)
-                if info.episode_title and info.episode_title ~= "" then
-                    a.state = a.state .. " · " .. info.episode_title
-                end
-            end
+        -- Friends' member list then reads "Watching <title>", not "Watching Vega".
+        a.status_display_type = 2
+        if info then
+            a.details = clip(info.year and not info.episode and string.format("%s (%d)", info.title, info.year) or info.title)
+            a.state = episode_line(info)
         else
             a.details = clip(mp.get_property("media-title") or mp.get_property("filename") or "a video")
         end
@@ -145,11 +164,15 @@ local function build_activity()
 
     local cover = opts.show_title and opts.show_cover and info and info.cover
     a.assets = {
-        large_image = cover or LOGO_ASSET,
+        large_image = cover or LOGO,
         large_text = opts.show_title and a.details or "Vega",
     }
+    if cover then
+        a.assets.small_image = LOGO
+        a.assets.small_text = "Vega"
+    end
     if opts.show_title and info and info.url then
-        a.buttons = { { label = "View on AniList", url = info.url } }
+        a.buttons = { { label = link_label(info.url), url = info.url } }
     end
     return a
 end
@@ -231,7 +254,7 @@ options.read_options(opts, "discord", function()
     apply()
 end)
 
-for _, prop in ipairs({ "pause", "speed", "duration", "media-title", "idle-active", "user-data/vega/anime" }) do
+for _, prop in ipairs({ "pause", "speed", "duration", "media-title", "idle-active", "user-data/vega/anime", "user-data/vega/media" }) do
     mp.observe_property(prop, "native", update)
 end
 mp.register_event("file-loaded", update)

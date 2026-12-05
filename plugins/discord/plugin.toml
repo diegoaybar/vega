@@ -1,6 +1,6 @@
 id = "discord"
 name = "Discord"
-version = "1.2"
+version = "1.3"
 author = "Vega"
 description = "Shows what you are watching on your Discord profile (Rich Presence)"
 
@@ -23,6 +23,6 @@ default = true
 
 [options.show_cover]
 type = "bool"
-label = "Show the cover art for anime"
-help = "Uses the AniList cover when the Anime plugin recognizes the show."
+label = "Show the cover art"
+help = "The poster of the anime, series or movie when the Anime or Movies & TV extension recognizes it."
 default = true

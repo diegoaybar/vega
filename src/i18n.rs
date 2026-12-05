@@ -101,6 +101,7 @@ pub enum T {
     NoAudioTracks,
     Track,
     EpisodeN,
+    SeasonN,
     TextSize,
     Smaller,
     Larger,
@@ -371,6 +372,7 @@ fn table(key: T) -> [&'static str; 7] {
             "无音轨",
         ],
         EpisodeN => ["Episode {}", "Episodio {}", "Episódio {}", "Épisode {}", "Folge {}", "第{}話", "第 {} 集"],
+        SeasonN => ["Season {}", "Temporada {}", "Temporada {}", "Saison {}", "Staffel {}", "シーズン{}", "第 {} 季"],
         Track => ["Track {}", "Pista {}", "Faixa {}", "Piste {}", "Spur {}", "トラック {}", "轨道 {}"],
         TextSize => [
             "Text Size",

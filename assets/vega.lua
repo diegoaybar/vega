@@ -192,19 +192,19 @@ local function json_value(name)
     return type(value) == "table" and value or nil
 end
 
+-- The show or movie a plugin recognized (anime first), as a title and the
+-- line under it: "Episode 3 · Psyche", "Season 2 · Episode 5 · …", "1989".
 local function titles()
-    local anime = json_value("user-data/vega/anime")
-    if anime and anime.title then
-        local episode = nil
-        if anime.episode then
-            episode = "Episode " .. tostring(anime.episode)
-            if anime.episode_title and anime.episode_title ~= "" then
-                episode = episode .. " · " .. anime.episode_title
-            end
-        end
-        return anime.title, episode
+    local info = json_value("user-data/vega/anime") or json_value("user-data/vega/media")
+    if not (info and info.title) then
+        return mp.get_property("media-title", ""), nil
     end
-    return mp.get_property("media-title", ""), nil
+    local parts = {}
+    if info.season then parts[#parts + 1] = "Season " .. tostring(info.season) end
+    if info.episode then parts[#parts + 1] = "Episode " .. tostring(info.episode) end
+    if info.episode_title and info.episode_title ~= "" then parts[#parts + 1] = info.episode_title end
+    if #parts == 0 and info.year then parts[1] = tostring(info.year) end
+    return info.title, #parts > 0 and table.concat(parts, " · ") or nil
 end
 
 local function escape(s)
@@ -516,7 +516,7 @@ end)
 tick_timer = mp.add_periodic_timer(TICK, render)
 tick_timer:kill()
 
-for _, name in ipairs({ "pause", "osd-dimensions", "idle-active", "media-title", "user-data/vega/anime",
+for _, name in ipairs({ "pause", "osd-dimensions", "idle-active", "media-title", "user-data/vega/anime", "user-data/vega/media",
     "volume", "mute", "duration" }) do
     mp.observe_property(name, "native", function() render() end)
 end

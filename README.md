@@ -58,15 +58,18 @@
   Opening/Ending chapters from AniSkip with Skip Intro and Skip Credits
   buttons (or skips them for you), and can mark episodes watched on your
   AniList.
+* **Movies & TV plugin.** Recognises movies on Cinemeta and series on TVmaze
+  when they aren't anime: "Breaking Bad" with "Season 1 · Episode 2 · Cat's
+  in the Bag...", or "Godzilla vs. Biollante" with its year and poster.
 * **Discord plugin** (off by default). Shows "Watching <show>", the episode
-  and its title, time left and the AniList cover on your Discord profile.
+  and its title, time left and the poster on your Discord profile.
   Turn it on in Settings › Extensions › Discord.
 
   <img src="site/screens/discord.webp" width="407" alt="Discord profile showing Watching Vega: Serial Experiments Lain, Episode 3, with the cover and time left">
 * **HDR.** PQ and HLG video is shown in EDR on displays that support it, and
   tone-mapped everywhere else.
 * **Settings window** (⌘,): language, quality preset, HDR, subtitle style,
-  preferred languages, translator and DeepL key, extensions, updates.
+  preferred audio, translator and DeepL key, extensions, updates.
 * **7 languages:** English, Español, Português, Français, Deutsch, 日本語, 简体中文.
 * **Updates itself** from GitHub Releases, and tells you which version you're
   on and whether it's the newest.
@@ -237,4 +240,5 @@ zip and update manifest, verifies them, and publishes the release.
 
 GPL-3.0-or-later. Vega links libmpv and takes ideas from IINA. Anime data
 comes from [AniList](https://anilist.co), [AniSkip](https://aniskip.com) and
-[Jikan](https://jikan.moe).
+[Jikan](https://jikan.moe); movies and series from
+[Cinemeta](https://v3-cinemeta.strem.io) and [TVmaze](https://www.tvmaze.com).
