@@ -1,21 +1,19 @@
 # Releasing Vega
 
-Releases are built by `.github/workflows/release.yml` on every `v*` tag.
-
-## Cut a release
+Releases are automatic. `.github/workflows/release.yml` runs whenever
+`Cargo.toml` changes on `main`; if its version has no release yet, it builds
+macOS, Windows and Linux, checks them, and publishes `v<version>` only when all
+three succeed. Bumping the version is the whole job:
 
 ```sh
-# 1. bump the version
-sed -i '' 's/^version = ".*"/version = "0.2.0"/' Cargo.toml
+sed -i '' 's/^version = ".*"/version = "0.4.0"/' Cargo.toml
 cargo build            # refreshes Cargo.lock
-git commit -am "Release 0.2.0"
-
-# 2. tag and push
-git tag v0.2.0
-git push && git push --tags
+git commit -am "Release 0.4.0"
+git push
 ```
 
-The workflow refuses to run if the tag and `Cargo.toml` disagree.
+A failed release publishes nothing; fix the cause and push again, or run the
+workflow by hand (Actions › Release › Run workflow).
 
 ## What the workflow publishes
 
@@ -24,6 +22,8 @@ The workflow refuses to run if the tag and `Cargo.toml` disagree.
 | `Vega-0.2.0.dmg` | people downloading from the website |
 | `Vega-0.2.0-arm64.zip` | the in-app updater |
 | `latest.txt` | the in-app updater's manifest (version, url, sha256) |
+| `Vega-0.2.0-windows-x86_64.zip` | Windows: `vega.exe`, `libmpv-2.dll` and the bundled plugins |
+| `vega-0.2.0-linux-x86_64.tar.gz` | Linux: `vega` and the bundled plugins; uses the system libmpv |
 
 Before publishing, the workflow unpacks the zip and checks that it holds an
 arm64 `Vega.app` with the icon, the right version, a valid signature, no links

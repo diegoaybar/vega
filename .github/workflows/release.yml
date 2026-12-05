@@ -1,28 +1,51 @@
 name: Release
 
+# A release builds itself whenever the version in Cargo.toml changes on main:
+# macOS, Windows and Linux are built and checked first, and the release is
+# published only if all three succeed. Run it by hand to retry a failed one.
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
+    paths: [Cargo.toml]
+  workflow_dispatch:
 
 permissions:
   contents: write
 
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
-  release:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.check.outputs.tag }}
+      publish: ${{ steps.check.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          if gh release view "v$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "v$version is already released"
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  macos:
+    needs: version
+    if: needs.version.outputs.publish == 'true'
     runs-on: macos-26
     timeout-minutes: 45
     env:
       HAS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE != '' }}
     steps:
       - uses: actions/checkout@v7
-
-      - name: Check tag matches Cargo.toml
-        run: |
-          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
-          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
-            echo "Tag $GITHUB_REF_NAME does not match Cargo.toml version $version"
-            exit 1
-          fi
 
       - name: Install libmpv and dylibbundler
         run: brew install mpv dylibbundler
@@ -83,38 +106,15 @@ jobs:
           grep -qx "version=$version" dist/latest.txt
           cat dist/latest.txt
 
-      - name: Publish GitHub release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          version="${GITHUB_REF_NAME#v}"
-          cat > "$RUNNER_TEMP/notes.md" <<NOTES
-          ## Install
-
-          1. Download **Vega-$version.dmg** below and drag Vega to Applications.
-          2. Vega is not notarized yet. Open it once, then go to **System Settings › Privacy & Security** and click **Open Anyway**.
-             Or run \`xattr -dr com.apple.quarantine /Applications/Vega.app\` in Terminal.
-
-          Requires macOS 14 or later on Apple silicon. Already installed? Vega updates itself:
-          **Vega › Check for Updates…**
-
-          **Windows and Linux (beta):** unzip **Vega-$version-windows-x86_64.zip** and run \`vega.exe\`,
-          or extract **vega-$version-linux-x86_64.tar.gz** and run \`./vega\` (needs libmpv: \`libmpv2\` on
-          Debian and Ubuntu, \`mpv-libs\` on Fedora). These arrive a few minutes after the Mac files.
-
-          Using ani-cli? See https://diegoaybar.github.io/vega/ani-cli/
-
-          NOTES
-          gh release create "$GITHUB_REF_NAME" dist/* \
-            --title "Vega $version" \
-            --notes-file "$RUNNER_TEMP/notes.md" \
-            --generate-notes \
-            --latest
-          gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name'
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist-macos
+          path: dist/*
 
   portable:
     name: release (${{ matrix.os }})
-    needs: release
+    needs: version
+    if: needs.version.outputs.publish == 'true'
     strategy:
       matrix:
         os: [ubuntu-24.04, windows-latest]
@@ -140,5 +140,48 @@ jobs:
       - run: cargo build --release
       - run: sh scripts/package-portable.sh
         shell: bash
-      - run: gh release upload "$GITHUB_REF_NAME" dist/* --clobber
-        shell: bash
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist-${{ runner.os }}
+          path: dist/*
+
+  publish:
+    needs: [version, macos, portable]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: dist-*
+          path: dist
+          merge-multiple: true
+      - run: ls -l dist
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.version.outputs.tag }}
+        run: |
+          version="${TAG#v}"
+          cat > "$RUNNER_TEMP/notes.md" <<NOTES
+          ## Install
+
+          1. Download **Vega-$version.dmg** below and drag Vega to Applications.
+          2. Vega is not notarized yet. Open it once, then go to **System Settings › Privacy & Security** and click **Open Anyway**.
+             Or run \`xattr -dr com.apple.quarantine /Applications/Vega.app\` in Terminal.
+
+          Requires macOS 14 or later on Apple silicon. Already installed? Vega updates itself:
+          **Vega › Check for Updates…**
+
+          **Windows and Linux (beta):** unzip **Vega-$version-windows-x86_64.zip** and run \`vega.exe\`,
+          or extract **vega-$version-linux-x86_64.tar.gz** and run \`./vega\` (needs libmpv: \`libmpv2\` on
+          Debian and Ubuntu, \`mpv-libs\` on Fedora).
+
+          Using ani-cli? See https://diegoaybar.github.io/vega/ani-cli/
+
+          NOTES
+          gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "Vega $version" \
+            --notes-file "$RUNNER_TEMP/notes.md" \
+            --generate-notes \
+            --latest
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name'
