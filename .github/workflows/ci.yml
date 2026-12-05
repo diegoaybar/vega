@@ -38,13 +38,12 @@ jobs:
 
   windows:
     runs-on: windows-latest
-    defaults:
-      run:
-        shell: bash
     steps:
       - uses: actions/checkout@v7
       - uses: ilammy/msvc-dev-cmd@v1
+      # Bash only here: in Git Bash, Git's link.exe would shadow MSVC's linker.
       - name: Fetch libmpv
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -57,4 +56,4 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo clippy --all-targets
       - run: cargo test
-      - run: cargo build --release && ./target/release/vega.exe --version
+      - run: cargo build --release; ./target/release/vega.exe --version | Write-Output

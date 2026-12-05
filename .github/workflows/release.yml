@@ -119,9 +119,6 @@ jobs:
       matrix:
         os: [ubuntu-24.04, windows-latest]
     runs-on: ${{ matrix.os }}
-    defaults:
-      run:
-        shell: bash
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -130,7 +127,9 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libmpv-dev
       - if: runner.os == 'Windows'
         uses: ilammy/msvc-dev-cmd@v1
+      # Bash only for scripts: in Git Bash, Git's link.exe would shadow MSVC's linker.
       - if: runner.os == 'Windows'
+        shell: bash
         run: |
           dir=$(sh scripts/libmpv-windows.sh)
           echo "MPV_LIB_DIR=$dir" >> "$GITHUB_ENV"
@@ -140,4 +139,6 @@ jobs:
       - run: cargo test
       - run: cargo build --release
       - run: sh scripts/package-portable.sh
+        shell: bash
       - run: gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+        shell: bash
