@@ -340,6 +340,8 @@ pub struct PluginOption {
     /// A web page with a button next to the field, e.g. where to get an API key.
     pub link: String,
     pub link_label: String,
+    /// A check Settings runs on the value and shows under it ("anilist").
+    pub verify: String,
     /// Heading the option is grouped under on the Extensions tab.
     pub section: String,
 }
@@ -354,6 +356,7 @@ impl PluginOption {
             default: String::new(),
             link: String::new(),
             link_label: String::new(),
+            verify: String::new(),
             section: String::new(),
         }
     }
@@ -427,6 +430,7 @@ pub fn parse_manifest(text: &str, fallback_id: &str) -> PluginManifest {
                     "default" => o.default = unquote(raw),
                     "link" => o.link = unquote(raw),
                     "link_label" => o.link_label = unquote(raw),
+                    "verify" => o.verify = unquote(raw),
                     "section" => o.section = unquote(raw),
                     _ => {}
                 }

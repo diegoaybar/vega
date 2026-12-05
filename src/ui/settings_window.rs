@@ -8,10 +8,14 @@ use objc2_app_kit::{
 };
 use objc2_foundation::NSString;
 
+use crate::anilist::TokenStatus;
 use crate::config::{OptionKind, Plugin, Quality};
 use crate::deepl::{self, KeyStatus};
 use crate::i18n::{tr, trf, LANGUAGES, T};
-use crate::settings::{normalize_color, Provider, Settings, TranslateMode, SUB_FONTS, TRANSLATE_LANGUAGES};
+use crate::settings::{
+    audio_language_index, normalize_color, Provider, Settings, TranslateMode, AUDIO_LANGUAGES, SUB_FONTS,
+    TRANSLATE_LANGUAGES,
+};
 use crate::ui::widgets::{rect, system_font, PassView, WEIGHT_BOLD, WEIGHT_REGULAR};
 
 const WIDTH: f64 = 560.0;
@@ -52,6 +56,11 @@ enum OptionControl {
 struct OptionField {
     key: String,
     control: OptionControl,
+    /// What its value is checked against ("anilist"), the line showing the
+    /// answer and the value that answer is for.
+    verify: String,
+    status: Option<Retained<NSTextField>>,
+    checked: std::cell::RefCell<String>,
 }
 
 struct ExtensionPage {
@@ -82,7 +91,7 @@ pub struct SettingsWindow {
     hdr: Retained<NSButton>,
     click_to_pause: Retained<NSButton>,
     auto_update: Retained<NSButton>,
-    audio_languages: Retained<NSTextField>,
+    audio_language: Retained<NSPopUpButton>,
     sub_font: Retained<NSPopUpButton>,
     sub_size: Retained<NSSlider>,
     sub_color: Retained<NSColorWell>,
@@ -310,8 +319,11 @@ impl SettingsWindow {
         let quality = general.popup(tr(T::Quality), &quality_items, quality_index);
         let hdr = general.checkbox(tr(T::Hdr), s.hdr);
         let click_to_pause = general.checkbox(tr(T::ClickToPause), s.click_to_pause);
-        let audio_languages = general.text(tr(T::AudioLanguages), &s.audio_languages, "ja,en");
-        general.note(tr(T::LanguagesHint));
+        let mut audio_items = vec![tr(T::FileDefault)];
+        audio_items.extend(AUDIO_LANGUAGES.iter().map(|(name, _)| *name));
+        let audio_index = audio_language_index(&s.audio_languages).map_or(0, |i| i + 1);
+        let audio_language = general.popup(tr(T::AudioLanguages), &audio_items, audio_index);
+        general.paragraph(tr(T::LanguagesHint), 2);
         let auto_update = general.checkbox(tr(T::AutoUpdate), s.auto_update);
         let check: Retained<NSButton> = unsafe {
             msg_send![NSButton::class(), buttonWithTitle: &*NSString::from_str(tr(T::CheckNow)), target: target, action: sel!(checkForUpdates:)]
@@ -381,7 +393,7 @@ impl SettingsWindow {
             hdr,
             click_to_pause,
             auto_update,
-            audio_languages,
+            audio_language,
             sub_font,
             sub_size,
             sub_color,
@@ -423,6 +435,57 @@ impl SettingsWindow {
         };
         self.deepl_status.setStringValue(&NSString::from_str(&text));
         self.deepl_status.setTextColor(Some(&color));
+    }
+
+    /// Fields to check whose value changed since the last check, as
+    /// (page, field, value). Each is shown as being checked.
+    pub fn tokens_to_check(&self) -> Vec<(usize, usize, String)> {
+        let mut out = Vec::new();
+        for (p, page) in self.extensions.iter().enumerate() {
+            for (i, f) in page.fields.iter().enumerate() {
+                let OptionControl::Text(c) = &f.control else { continue };
+                if f.verify != "anilist" {
+                    continue;
+                }
+                let value = crate::anilist::clean_token(&c.stringValue().to_string());
+                if *f.checked.borrow() == value && !value.is_empty() {
+                    continue;
+                }
+                f.checked.replace(value.clone());
+                let status = if value.is_empty() { TokenStatus::Empty } else { TokenStatus::Checking };
+                self.set_token_status(p, i, &value, &status);
+                if status == TokenStatus::Checking {
+                    out.push((p, i, value));
+                }
+            }
+        }
+        out
+    }
+
+    /// Shows a check's answer, unless the field was changed again meanwhile.
+    pub fn set_token_status(&self, page: usize, field: usize, value: &str, status: &TokenStatus) {
+        let Some(f) = self.extensions.get(page).and_then(|p| p.fields.get(field)) else { return };
+        let Some(line) = &f.status else { return };
+        if *f.checked.borrow() != value {
+            return;
+        }
+        let (text, color) = match status {
+            TokenStatus::Empty => (String::new(), NSColor::secondaryLabelColor()),
+            TokenStatus::Checking => (tr(T::AniListChecking).to_owned(), NSColor::secondaryLabelColor()),
+            TokenStatus::Valid { name, days_left } => {
+                let mut text = trf(T::AniListSignedIn, name);
+                if let Some(days) = days_left.filter(|d| *d < 30) {
+                    text = format!("{text} · {}", trf(T::AniListExpiresSoon, &days.to_string()));
+                }
+                (text, NSColor::systemGreenColor())
+            }
+            TokenStatus::Incomplete => (tr(T::AniListIncomplete).to_owned(), NSColor::systemRedColor()),
+            TokenStatus::Expired => (tr(T::AniListExpired).to_owned(), NSColor::systemRedColor()),
+            TokenStatus::Rejected => (tr(T::AniListRejected).to_owned(), NSColor::systemRedColor()),
+            TokenStatus::Unreachable(e) => (format!("{} ({e})", tr(T::AniListOffline)), NSColor::systemOrangeColor()),
+        };
+        line.setStringValue(&NSString::from_str(&text));
+        line.setTextColor(Some(&color));
     }
 
     pub fn set_update_status(&self, text: &str) {
@@ -485,6 +548,14 @@ impl SettingsWindow {
                     .iter()
                     .map(|f| {
                         let value = match &f.control {
+                            OptionControl::Text(c) if f.verify == "anilist" => {
+                                let shown = c.stringValue().to_string();
+                                let token = crate::anilist::clean_token(&shown);
+                                if token != shown {
+                                    c.setStringValue(&NSString::from_str(&token));
+                                }
+                                token
+                            }
                             OptionControl::Text(c) => c.stringValue().to_string().trim().to_owned(),
                             OptionControl::Bool(c) => if c.state() != 0 { "yes" } else { "no" }.to_owned(),
                             OptionControl::Choice(c, choices) => {
@@ -521,7 +592,10 @@ impl SettingsWindow {
             hdr: on(&self.hdr),
             auto_update: on(&self.auto_update),
             click_to_pause: on(&self.click_to_pause),
-            audio_languages: self.audio_languages.stringValue().to_string().trim().to_owned(),
+            audio_languages: match self.audio_language.indexOfSelectedItem() {
+                i if i > 0 => AUDIO_LANGUAGES.get(i as usize - 1).map_or_else(String::new, |(_, a)| (*a).to_owned()),
+                _ => String::new(),
+            },
             sub_font: SUB_FONTS
                 .get(self.sub_font.indexOfSelectedItem().max(0) as usize)
                 .map_or_else(|| base.sub_font.clone(), |f| (*f).to_owned()),
@@ -616,6 +690,15 @@ fn extensions_tab(
                 OptionKind::Secret => OptionControl::Text(form.secret(&o.label, &value)),
                 OptionKind::Text => OptionControl::Text(form.text(&o.label, &value, &o.default)),
             };
+            let status = (!o.verify.is_empty()).then(|| {
+                // Two lines, so a long answer doesn't run into the help below.
+                let y = form.y;
+                let note = form.note("");
+                note.setSelectable(true);
+                note.setFrame(rect(CONTROL_X, y - 6.0, 300.0, 34.0));
+                form.y += 12.0;
+                note
+            });
             if !o.help.is_empty() {
                 let lines = (o.help.chars().count() / 52 + 1).min(3);
                 form.paragraph(&o.help, lines);
@@ -626,7 +709,13 @@ fn extensions_tab(
                 button.setTag(links.len() as isize);
                 links.push(o.link.clone());
             }
-            fields.push(OptionField { key: o.key.clone(), control });
+            fields.push(OptionField {
+                key: o.key.clone(),
+                control,
+                verify: o.verify.clone(),
+                status,
+                checked: std::cell::RefCell::new(String::new()),
+            });
         }
         if m.options.is_empty() {
             form.paragraph(tr(T::NoExtensionOptions), 1);

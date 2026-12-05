@@ -51,6 +51,31 @@ impl TranslateMode {
 }
 
 /// Languages offered for subtitle translation (Apple Translation codes).
+/// Audio languages offered in Settings: (name, mpv `alang`). Both code
+/// forms are listed because files tag tracks either way ("ja" or "jpn").
+pub const AUDIO_LANGUAGES: &[(&str, &str)] = &[
+    ("日本語", "ja,jpn"),
+    ("English", "en,eng"),
+    ("Español", "es,spa"),
+    ("Português", "pt,por"),
+    ("Français", "fr,fre,fra"),
+    ("Deutsch", "de,ger,deu"),
+    ("Italiano", "it,ita"),
+    ("Русский", "ru,rus"),
+    ("한국어", "ko,kor"),
+    ("中文", "zh,chi,zho"),
+];
+
+/// Which of AUDIO_LANGUAGES a saved `alang` picks, by its first language
+/// (older versions saved free text such as "ja,en").
+pub fn audio_language_index(alang: &str) -> Option<usize> {
+    let first = alang.split(',').next()?.trim().to_ascii_lowercase();
+    if first.is_empty() {
+        return None;
+    }
+    AUDIO_LANGUAGES.iter().position(|(_, codes)| codes.split(',').any(|c| c == first))
+}
+
 pub const TRANSLATE_LANGUAGES: &[(&str, &str)] = &[
     ("en", "English"),
     ("es", "Español"),
@@ -272,6 +297,15 @@ impl Provider {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn audio_language_from_saved_value() {
+        assert_eq!(audio_language_index("ja,en"), Some(0));
+        assert_eq!(audio_language_index(" jpn "), Some(0));
+        assert_eq!(audio_language_index("en,eng"), Some(1));
+        assert_eq!(audio_language_index(""), None);
+        assert_eq!(audio_language_index("xx"), None);
+    }
 
     #[test]
     fn round_trip() {

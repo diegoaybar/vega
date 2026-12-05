@@ -11,7 +11,6 @@ local utils = require "mp.utils"
 local options = require "mp.options"
 
 local opts = {
-    announce = true,
     chapters = true,
     skip_auto = false,
     skip_seconds = 10,
@@ -126,7 +125,7 @@ local SEARCH = [[
 query ($search: String) {
   Page(perPage: 1) {
     media(search: $search, type: ANIME, sort: SEARCH_MATCH) {
-      id idMal episodes countryOfOrigin averageScore siteUrl
+      id idMal episodes countryOfOrigin siteUrl
       title { romaji english native }
       coverImage { large }
       nextAiringEpisode { episode timeUntilAiring }
@@ -179,23 +178,16 @@ local function publish(state)
     }))
 end
 
-local function announce(state)
-    if not opts.announce then
-        return
-    end
-    local media = state.media
-    local parts = { display_title(media) }
+local function describe(state)
+    local parts = { display_title(state.media) }
     if state.episode then
         parts[#parts + 1] = "Episode " .. state.episode
     end
-    if media.averageScore then
-        parts[#parts + 1] = string.format("★ %d%%", media.averageScore)
-    end
-    local nxt = media.nextAiringEpisode
+    local nxt = state.media.nextAiringEpisode
     if nxt and nxt.timeUntilAiring then
         parts[#parts + 1] = string.format("episode %d in %d days", nxt.episode, math.floor(nxt.timeUntilAiring / 86400))
     end
-    vega("toast", table.concat(parts, "  ·  "), "4")
+    return table.concat(parts, "  ·  ")
 end
 
 -- The episode's own title ("Psyche"): AniList lists it for streamed shows
@@ -350,6 +342,7 @@ mutation ($id: Int, $progress: Int, $status: MediaListStatus) {
 
 local function token()
     local t = (opts.anilist_token or ""):gsub("%s+", "")
+    t = t:match("access_token=([^&]+)") or t
     return t ~= "" and t or nil
 end
 
@@ -431,7 +424,6 @@ local function identify()
         end
         state.media = media
         publish(state)
-        announce(state)
         fetch_chapters(state)
         fetch_episode_title(state)
     end)
@@ -472,7 +464,7 @@ end)
 
 mp.register_script_message("show-info", function()
     if current and current.media then
-        announce(current)
+        vega("toast", describe(current), "4")
     else
         vega("toast", "Not recognized as anime", "2")
     end

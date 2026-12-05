@@ -81,6 +81,16 @@ pub fn install(mtm: MainThreadMarker, app: &NSApplication, target: &AnyObject) -
     playback.addItem(&NSMenuItem::separatorItem(mtm));
     playback.addItem(&item(mtm, tr(T::TakeScreenshot), Some(sel!(takeScreenshot:)), "s", cmd | shift, Some(target)));
 
+    // Text fields only get ⌘C, ⌘V, ⌘A and ⌘Z through these items.
+    let edit = submenu(mtm, &bar, tr(T::Edit));
+    edit.addItem(&item(mtm, tr(T::Undo), Some(sel!(undo:)), "z", cmd, None));
+    edit.addItem(&item(mtm, tr(T::Redo), Some(sel!(redo:)), "z", cmd | shift, None));
+    edit.addItem(&NSMenuItem::separatorItem(mtm));
+    edit.addItem(&item(mtm, tr(T::Cut), Some(sel!(cut:)), "x", cmd, None));
+    edit.addItem(&item(mtm, tr(T::Copy), Some(sel!(copy:)), "c", cmd, None));
+    edit.addItem(&item(mtm, tr(T::Paste), Some(sel!(paste:)), "v", cmd, None));
+    edit.addItem(&item(mtm, tr(T::SelectAll), Some(sel!(selectAll:)), "a", cmd, None));
+
     let window = submenu(mtm, &bar, tr(T::Window));
     window.addItem(&item(mtm, tr(T::Minimize), Some(sel!(performMiniaturize:)), "m", cmd, None));
     window.addItem(&item(mtm, tr(T::FloatOnTop), Some(sel!(toggleFloat:)), "t", cmd | shift, Some(target)));

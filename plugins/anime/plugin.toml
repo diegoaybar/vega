@@ -1,14 +1,8 @@
 id = "anime"
 name = "Anime"
-version = "2.1"
+version = "2.2"
 author = "Vega"
 description = "Recognizes anime with AniList: shows the episode and its title, skips openings and endings, and can mark episodes watched on your AniList."
-
-[options.announce]
-section = "Show"
-type = "bool"
-label = "Show the title and episode when a show starts"
-default = true
 
 [options.chapters]
 section = "Skipping"
@@ -41,6 +35,7 @@ default = false
 section = "AniList"
 type = "secret"
 label = "AniList token"
-help = "Click Sign In, approve Vega, then copy the token AniList shows and paste it here. It stays on this Mac."
+help = "Click Sign In, approve Vega, then copy the whole token AniList shows and paste it here. Vega checks it and shows your AniList name. It stays on this Mac."
+verify = "anilist"
 link = "https://anilist.co/api/v2/oauth/authorize?client_id=58986&response_type=token"
 link_label = "Sign In to AniList…"

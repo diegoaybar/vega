@@ -2,6 +2,8 @@
 #![cfg_attr(not(target_os = "macos"), allow(dead_code, unused_imports))]
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+#[cfg(target_os = "macos")]
+mod anilist;
 mod cli;
 mod config;
 mod deepl;

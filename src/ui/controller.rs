@@ -2015,6 +2015,7 @@ impl Controller {
             *self.settings_window.borrow_mut() = Some(window);
             let key = self.settings.borrow().deepl_key.clone();
             self.check_deepl_key(key);
+            self.check_tokens();
         }
         if let Some(w) = self.settings_window.borrow().as_ref() {
             w.set_update_status(&self.update_status_text());
@@ -2043,6 +2044,7 @@ impl Controller {
             Some(w) => w.read_extensions(),
             None => return,
         };
+        self.check_tokens();
         for ext in shown {
             let marker = ext.dir.join(crate::config::DISABLED_MARKER);
             if ext.enabled == marker.exists() {
@@ -2107,6 +2109,27 @@ impl Controller {
             self.check_deepl_key(next.deepl_key.clone());
         }
         self.apply_translation_settings(&previous);
+    }
+
+    /// Checks extension tokens that changed, in the background, and shows
+    /// each answer under its field.
+    fn check_tokens(&self) {
+        let pending = match self.settings_window.borrow().as_ref() {
+            Some(w) => w.tokens_to_check(),
+            None => return,
+        };
+        for (page, field, value) in pending {
+            std::thread::spawn(move || {
+                let status = crate::anilist::check(&value);
+                crate::sys::main_async(move || {
+                    crate::ui::with_controller(|c| {
+                        if let Some(w) = c.settings_window.borrow().as_ref() {
+                            w.set_token_status(page, field, &value, &status);
+                        }
+                    });
+                });
+            });
+        }
     }
 
     /// Checks a DeepL key in the background and shows the answer under it.
