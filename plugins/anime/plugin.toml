@@ -1,6 +1,6 @@
 id = "anime"
 name = "Anime"
-version = "2.0"
+version = "2.1"
 author = "Vega"
 description = "Recognizes anime with AniList: shows the episode and its title, skips openings and endings, and can mark episodes watched on your AniList."
 

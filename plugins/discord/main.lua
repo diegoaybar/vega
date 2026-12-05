@@ -18,6 +18,9 @@ local mp = require "mp"
 local utils = require "mp.utils"
 local options = require "mp.options"
 
+-- The helper speaks to Discord over a Unix socket; Windows uses named pipes.
+if mp.get_property("platform") == "windows" then return end
+
 -- Vega's own Discord application (its name, "Vega", is what Discord shows
 -- after "Watching"). The app_id option overrides it.
 local DEFAULT_APP_ID = "1577915762239086602"

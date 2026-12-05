@@ -137,7 +137,6 @@ pub struct mpv_opengl_fbo {
     pub internal_format: c_int,
 }
 
-#[cfg(target_os = "macos")]
 extern "C" {
     pub fn mpv_create() -> *mut mpv_handle;
     pub fn mpv_initialize(ctx: *mut mpv_handle) -> c_int;

@@ -42,13 +42,18 @@ pub struct Paths {
 
 impl Paths {
     pub fn resolve() -> Self {
-        let home = std::env::var_os("HOME").map_or_else(|| PathBuf::from("/tmp"), PathBuf::from);
-        let config_dir = std::env::var_os("VEGA_CONFIG_DIR")
-            .map(PathBuf::from)
-            .or_else(|| std::env::var_os("XDG_CONFIG_HOME").map(|d| PathBuf::from(d).join("vega")))
+        let env_dir = |name: &str| std::env::var_os(name).map(PathBuf::from);
+        let home = env_dir("HOME").or_else(|| env_dir("USERPROFILE")).unwrap_or_else(std::env::temp_dir);
+        // Windows keeps settings in %APPDATA% and caches in %LOCALAPPDATA%.
+        let (config_base, data_base) = if cfg!(windows) {
+            (env_dir("APPDATA"), env_dir("LOCALAPPDATA"))
+        } else {
+            (env_dir("XDG_CONFIG_HOME"), env_dir("XDG_DATA_HOME"))
+        };
+        let config_dir = env_dir("VEGA_CONFIG_DIR")
+            .or_else(|| config_base.map(|d| d.join("vega")))
             .unwrap_or_else(|| home.join(".config/vega"));
-        let data_dir = std::env::var_os("XDG_DATA_HOME")
-            .map_or_else(|| home.join(".local/share/vega"), |d| PathBuf::from(d).join("vega"));
+        let data_dir = data_base.map_or_else(|| home.join(".local/share/vega"), |d| d.join("vega"));
         Paths { plugins_dir: config_dir.join("plugins"), config_dir, shims_dir: data_dir.join("shims"), data_dir }
     }
 
@@ -70,10 +75,16 @@ impl Paths {
     }
 }
 
+/// Plugins shipped with Vega: in the app bundle on macOS, next to the
+/// executable in the Windows and Linux archives, or in `share/vega` when
+/// installed under a prefix.
 fn bundled_plugins_dir() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?.canonicalize().ok()?;
-    let dir = exe.parent()?.parent()?.join("Resources/plugins");
-    dir.is_dir().then_some(dir)
+    let bin = exe.parent()?;
+    let prefix = bin.parent()?;
+    [prefix.join("Resources/plugins"), bin.join("plugins"), prefix.join("share/vega/plugins")]
+        .into_iter()
+        .find(|dir| dir.is_dir())
 }
 
 /// Records which bundled plugins were already offered, so new ones that ship

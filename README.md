@@ -119,6 +119,18 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the details.
 
 Requires macOS 14 or later on Apple silicon.
 
+### Windows and Linux (beta)
+
+From the next release, each GitHub release also carries
+`Vega-x.y.z-windows-x86_64.zip` and `vega-x.y.z-linux-x86_64.tar.gz`. Unzip
+and run `vega.exe`, or extract and run `./vega`. Linux needs the system
+libmpv (`libmpv2` on Debian and Ubuntu, `mpv-libs` on Fedora).
+
+There, mpv draws the window and Vega's controls come from a Lua script
+(`assets/vega.lua`) with the same layout. Plugins, AniList sync, Skip Intro and
+settings work the same; Discord presence works on Linux. Translated subtitles,
+frame previews on the scrub bar and the Settings window are macOS-only for now.
+
 ## Use with ani-cli and kari
 
 <p align="center">
@@ -158,7 +170,12 @@ sh scripts/package.sh          # target/Vega.app (links Homebrew's libmpv)
 sh scripts/package.sh --dist   # self-contained app + dmg + zip in dist/ (needs dylibbundler)
 ```
 
-Set `MPV_LIB_DIR` if libmpv is somewhere unusual. Building needs the Xcode
+On Linux, install `libmpv-dev` (or your distribution's equivalent) and run
+`cargo build --release`. On Windows, in a Visual Studio developer prompt with
+Git Bash, `sh scripts/libmpv-windows.sh` fetches libmpv and prints the folder
+to set as `MPV_LIB_DIR`; `scripts/package-portable.sh` packages either build.
+
+Set `MPV_LIB_DIR` if libmpv is somewhere unusual. Building for macOS needs the Xcode
 Command Line Tools with the macOS 26 SDK: `swift/Translate.swift` is compiled
 into a small static library, because Apple's Translation framework has no C or
 Objective-C API.

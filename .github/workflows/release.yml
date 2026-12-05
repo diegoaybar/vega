@@ -98,6 +98,10 @@ jobs:
           Requires macOS 14 or later on Apple silicon. Already installed? Vega updates itself:
           **Vega › Check for Updates…**
 
+          **Windows and Linux (beta):** unzip **Vega-$version-windows-x86_64.zip** and run \`vega.exe\`,
+          or extract **vega-$version-linux-x86_64.tar.gz** and run \`./vega\` (needs libmpv: \`libmpv2\` on
+          Debian and Ubuntu, \`mpv-libs\` on Fedora). These arrive a few minutes after the Mac files.
+
           Using ani-cli? See https://diegoaybar.github.io/vega/ani-cli/
 
           NOTES
@@ -107,3 +111,33 @@ jobs:
             --generate-notes \
             --latest
           gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name'
+
+  portable:
+    name: release (${{ matrix.os }})
+    needs: release
+    strategy:
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libmpv-dev
+      - if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+      - if: runner.os == 'Windows'
+        run: |
+          dir=$(sh scripts/libmpv-windows.sh)
+          echo "MPV_LIB_DIR=$dir" >> "$GITHUB_ENV"
+          echo "$dir" >> "$GITHUB_PATH"
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test
+      - run: cargo build --release
+      - run: sh scripts/package-portable.sh
+      - run: gh release upload "$GITHUB_REF_NAME" dist/* --clobber

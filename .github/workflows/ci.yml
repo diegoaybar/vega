@@ -22,14 +22,39 @@ jobs:
       - name: Build app bundle
         run: sh scripts/package.sh
 
-  portable:
-    name: check (${{ matrix.os }})
-    strategy:
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+  linux:
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
+      - name: Install libmpv
+        run: sudo apt-get update && sudo apt-get install -y libmpv-dev
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
       - uses: Swatinem/rust-cache@v2
-      - run: cargo check --all-targets
+      - run: cargo clippy --all-targets
+      - run: cargo test
+      - run: cargo build --release && ./target/release/vega --version
+
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ilammy/msvc-dev-cmd@v1
+      - name: Fetch libmpv
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          dir=$(sh scripts/libmpv-windows.sh)
+          echo "MPV_LIB_DIR=$dir" >> "$GITHUB_ENV"
+          echo "$dir" >> "$GITHUB_PATH"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo clippy --all-targets
+      - run: cargo test
+      - run: cargo build --release && ./target/release/vega.exe --version

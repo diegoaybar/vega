@@ -1,6 +1,6 @@
 id = "discord"
 name = "Discord"
-version = "1.1"
+version = "1.2"
 author = "Vega"
 description = "Shows what you are watching on your Discord profile (Rich Presence)"
 

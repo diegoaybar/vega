@@ -75,47 +75,6 @@ const OBSERVED: &[(u64, &str, Format)] = &[
     (subtitle_translation::PROP_SID, "sid", Format::String),
 ];
 
-const DEFAULT_OPTIONS: &[(&str, &str)] = &[
-    ("idle", "yes"),
-    ("keep-open", "no"),
-    ("terminal", "no"),
-    ("osc", "no"),
-    ("osd-bar", "no"),
-    ("input-default-bindings", "yes"),
-    ("hwdec", "auto-safe"),
-    ("audio-client-name", "Vega"),
-    ("demuxer-max-bytes", "48MiB"),
-    ("demuxer-max-back-bytes", "16MiB"),
-    ("load-console", "no"),
-    ("load-osd-console", "no"),
-    ("load-select", "no"),
-    ("load-commands", "no"),
-    ("load-context-menu", "no"),
-    ("load-positioning", "no"),
-];
-
-const PRE_INIT_OPTIONS: &[&str] = &[
-    "config",
-    "config-dir",
-    "include",
-    "script",
-    "scripts",
-    "scripts-append",
-    "scripts-add",
-    "scripts-set",
-    "script-opts",
-    "script-opts-append",
-    "script-opts-add",
-    "log-file",
-    "msg-level",
-    "really-quiet",
-    "input-conf",
-    "input-default-bindings",
-    "input-builtin-bindings",
-    "use-filedir-conf",
-    "osc",
-];
-
 const HIDE_DELAY: f64 = 3.0;
 const POLL_INTERVAL: f64 = 0.25;
 const MARGIN: f64 = 14.0;
@@ -277,10 +236,6 @@ fn low_power_mode() -> bool {
     unsafe { msg_send![&*NSProcessInfo::processInfo(), isLowPowerModeEnabled] }
 }
 
-fn is_pre_init(name: &str) -> bool {
-    name.starts_with("load-") || PRE_INIT_OPTIONS.contains(&name)
-}
-
 pub fn format_time(seconds: f64) -> String {
     let t = if seconds.is_finite() { seconds.max(0.0) as u64 } else { 0 };
     let (h, m, s) = (t / 3600, (t / 60) % 60, t % 60);
@@ -298,53 +253,13 @@ fn configure_mpv(
     settings: &Settings,
     quality: Quality,
 ) -> Result<(), String> {
-    for (k, v) in DEFAULT_OPTIONS {
-        let _ = mpv.set_option(k, v);
-    }
-    for (k, v) in quality.mpv_options() {
-        let _ = mpv.set_option(k, v);
-    }
-    for (k, v) in settings.subtitle_options().into_iter().chain(settings.language_options()) {
-        let _ = mpv.set_option(k, &v);
-    }
-    let _ = mpv.set_option("config-dir", &paths.config_dir.to_string_lossy());
-    let _ = mpv.set_option("config", "yes");
-    if opts.load_plugins {
-        // libmpv rejects the `-append` list suffix, so set the whole list at once
-        // (a later --script on the command line still appends to it).
-        let dirs: Vec<String> = discover_plugins(&paths.plugins_dir)
-            .into_iter()
-            .filter(|p| p.enabled)
-            .map(|p| p.dir.to_string_lossy().into_owned())
-            .collect();
-        if !dirs.is_empty() {
-            if let Err(e) = mpv.set_option("scripts", &dirs.join(":")) {
-                eprintln!("vega: plugins: {e}");
-            }
-        }
-    }
-    for (k, v) in opts.mpv_options.iter().filter(|(k, _)| is_pre_init(k)) {
-        if let Err(e) = mpv.set_option(k, v) {
-            eprintln!("vega: {e}");
-        }
-    }
-    mpv.request_log_messages(if opts.really_quiet { "no" } else { "warn" });
+    crate::player::pre_init(mpv, opts, paths, settings, quality, &[], Vec::new());
     mpv.initialize().map_err(|e| e.to_string())?;
     mpv.set_option("vo", "libmpv").map_err(|e| e.to_string())?;
-    for (k, v) in opts.mpv_options.iter().filter(|(k, _)| !is_pre_init(k)) {
-        let result = if k == "profile" { mpv.command(&["apply-profile", v]) } else { mpv.set_option(k, v) };
-        if let Err(e) = result {
-            eprintln!("vega: {e}");
-        }
-    }
+    crate::player::post_init(mpv, opts, paths);
     for (id, name, format) in OBSERVED {
         mpv.observe(*id, name, *format);
     }
-    mpv.set_string("user-data/vega/version", env!("CARGO_PKG_VERSION"));
-    if let Ok(exe) = std::env::current_exe() {
-        mpv.set_string("user-data/vega/exe", &exe.to_string_lossy());
-    }
-    mpv.set_string("user-data/vega/cache-dir", &paths.data_dir.join("cache").to_string_lossy());
     Ok(())
 }
 

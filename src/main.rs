@@ -1,5 +1,6 @@
-// Only the macOS front end uses much of the shared code.
+// The portable front end uses less of the shared code than the macOS one.
 #![cfg_attr(not(target_os = "macos"), allow(dead_code, unused_imports))]
+#![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod cli;
 mod config;
@@ -7,8 +8,10 @@ mod deepl;
 #[cfg(unix)]
 mod discord;
 mod i18n;
-#[cfg(target_os = "macos")]
 mod mpv;
+mod player;
+#[cfg(not(target_os = "macos"))]
+mod portable;
 #[cfg(target_os = "macos")]
 mod render;
 mod settings;
@@ -34,6 +37,8 @@ use cli::{Command, PluginCommand};
 use config::{discover_plugins, Paths, DISABLED_MARKER};
 
 fn main() -> ExitCode {
+    #[cfg(windows)]
+    attach_console();
     let command = match cli::parse(std::env::args_os()) {
         Ok(c) => c,
         Err(e) => {
@@ -62,15 +67,23 @@ fn main() -> ExitCode {
     }
 }
 
-#[cfg(target_os = "macos")]
 fn play(options: cli::LaunchOptions, paths: Paths) -> ExitCode {
-    ExitCode::from(ui::run(options, paths).clamp(0, 255) as u8)
+    #[cfg(target_os = "macos")]
+    let code = ui::run(options, paths);
+    #[cfg(not(target_os = "macos"))]
+    let code = portable::run(options, paths);
+    ExitCode::from(code.clamp(0, 255) as u8)
 }
 
-#[cfg(not(target_os = "macos"))]
-fn play(_options: cli::LaunchOptions, _paths: Paths) -> ExitCode {
-    eprintln!("vega: playback is only supported on macOS");
-    ExitCode::FAILURE
+/// A GUI program opens no console when double-clicked; reconnect to the one
+/// it was started from, if any, so command-line output still shows.
+#[cfg(windows)]
+fn attach_console() {
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn AttachConsole(process_id: u32) -> i32;
+    }
+    unsafe { AttachConsole(u32::MAX) };
 }
 
 fn report(result: Result<(), String>) -> ExitCode {

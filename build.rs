@@ -5,8 +5,19 @@ use std::process::Command;
 fn main() {
     println!("cargo:rerun-if-env-changed=MPV_LIB_DIR");
     println!("cargo:rerun-if-env-changed=HOMEBREW_PREFIX");
-    if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("macos") {
-        return;
+    match env::var("CARGO_CFG_TARGET_OS").as_deref() {
+        Ok("macos") => {}
+        // Windows: MPV_LIB_DIR holds mpv.lib, made from the mpv-dev package's mpv.def.
+        // Linux: libmpv-dev, found through pkg-config.
+        _ => {
+            if let Some(dir) =
+                env::var("MPV_LIB_DIR").ok().or_else(|| capture("pkg-config", &["--variable=libdir", "mpv"]))
+            {
+                println!("cargo:rustc-link-search=native={dir}");
+            }
+            println!("cargo:rustc-link-lib=dylib=mpv");
+            return;
+        }
     }
     for dir in library_dirs() {
         if dir.join("libmpv.dylib").exists() || dir.join("libmpv.2.dylib").exists() {

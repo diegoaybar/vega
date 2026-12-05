@@ -464,7 +464,9 @@ end)
 
 mp.register_script_message("open-anilist", function()
     if current and current.media and current.media.siteUrl then
-        mp.command_native({ name = "subprocess", args = { "open", current.media.siteUrl }, playback_only = false })
+        local url = current.media.siteUrl
+        local opener = ({ windows = { "cmd", "/c", "start", "", url }, linux = { "xdg-open", url } })[mp.get_property("platform")]
+        mp.command_native({ name = "subprocess", args = opener or { "open", url }, playback_only = false })
     end
 end)
 
