@@ -86,6 +86,10 @@ cached("vega-release", `https://api.github.com/repos/${REPO}/releases/latest`)
       document.querySelectorAll("[data-dmg-size]").forEach((el) => (el.textContent = mb));
       document.querySelectorAll("[data-dmg]").forEach((el) => (el.href = dmg.browser_download_url));
     }
+    document.querySelectorAll("[data-asset]").forEach((el) => {
+      const asset = r.assets?.find((a) => a.name.endsWith(el.dataset.asset));
+      if (asset) el.href = asset.browser_download_url;
+    });
   })
   .catch(() => {});
 

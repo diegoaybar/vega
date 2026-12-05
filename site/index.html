@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Vega: a free video player for the Mac, built on mpv</title>
-<meta name="description" content="Vega is a free, open-source macOS video player built on mpv, with Apple TV-style controls, hardware decoding, HDR, translated subtitles, AniList sync and one-command setup for ani-cli and kari.">
+<meta name="description" content="Vega is a free, open-source video player built on mpv for macOS, with Windows and Linux in beta, with Apple TV-style controls, hardware decoding, HDR, translated subtitles, AniList sync and one-command setup for ani-cli and kari.">
 <meta name="keywords" content="mac video player, mpv for mac, ani-cli mac, ani-cli player, iina alternative, anime player macos, anilist sync, aniskip, deepl subtitles">
 <meta name="author" content="Diego Aybar">
 <meta name="robots" content="index, follow, max-image-preview:large">
@@ -42,7 +42,7 @@
   "image": "https://diegoaybar.github.io/vega/icon-512.png",
   "screenshot": "https://diegoaybar.github.io/vega/share.jpg",
   "applicationCategory": "MultimediaApplication",
-  "operatingSystem": "macOS 14 or later (Apple silicon)",
+  "operatingSystem": "macOS 14 or later (Apple silicon); Windows 10 or later and Linux (beta)",
   "softwareVersion": "0.3.0",
   "license": "https://www.gnu.org/licenses/gpl-3.0.html",
   "isAccessibleForFree": true,
@@ -90,7 +90,7 @@
         <a class="btn btn--primary" href="#download"><i class="fi fi-brands-apple" aria-hidden="true"></i>Download for macOS</a>
         <a class="btn btn--ghost" href="https://github.com/diegoaybar/vega"><i class="fi fi-brands-github" aria-hidden="true"></i>View source</a>
       </div>
-      <p class="hero__fine">Free and open source · GPL-3.0 · macOS 14+ on Apple silicon</p>
+      <p class="hero__fine">Free and open source · GPL-3.0 · macOS 14+ on Apple silicon · <a href="#download">Windows and Linux in beta</a></p>
       <div class="shot-frame">
         <img src="screens/skip-intro.webp" width="2000" height="1475" fetchpriority="high" alt="Vega playing Serial Experiments Lain episode 10, Love, from ani-cli, with glass controls and a Skip Intro button">
       </div>
@@ -216,6 +216,11 @@
           <b>Download for macOS</b>
           <small>Apple silicon · macOS 14 or later<span data-dmg-size-wrap> · <span data-dmg-size>disk image</span></span></small>
         </a>
+        <div class="also">
+          <span>Also in beta:</span>
+          <a class="chip" href="https://github.com/diegoaybar/vega/releases/latest" data-asset="windows-x86_64.zip"><i class="fi fi-brands-windows" aria-hidden="true"></i>Windows</a>
+          <a class="chip" href="https://github.com/diegoaybar/vega/releases/latest" data-asset="linux-x86_64.tar.gz"><i class="fi fi-rr-terminal" aria-hidden="true"></i>Linux</a>
+        </div>
         <p class="get__note">Drag Vega to Applications. It isn’t notarised yet, so the first time: open it, then go to System Settings › Privacy &amp; Security and click <b>Open Anyway</b>. After that, Vega updates itself.</p>
         <div class="term">
           <div class="term__bar"><span class="term__dots" aria-hidden="true"><i></i><i></i><i></i></span>or skip the Open Anyway step<button class="copy" type="button" data-copy><i class="fi fi-rr-copy" aria-hidden="true"></i><span>Copy</span></button></div>
@@ -234,6 +239,7 @@
       <div class="faq reveal">
         <details open><summary>Is Vega free?<i class="fi fi-rr-angle-small-down" aria-hidden="true"></i></summary><div><p>Yes. Vega is free and open source under the GPL-3.0 license, with no accounts, ads or paid tiers.</p></div></details>
         <details><summary>Which Macs does it run on?<i class="fi fi-rr-angle-small-down" aria-hidden="true"></i></summary><div><p>Macs with Apple silicon on macOS 14 Sonoma or later. Translated subtitles need macOS 26, and Liquid Glass controls appear on macOS 26 (earlier versions get frosted blur).</p></div></details>
+        <details><summary>Does Vega run on Windows or Linux?<i class="fi fi-rr-angle-small-down" aria-hidden="true"></i></summary><div><p>Yes, in beta, on 64-bit Windows 10 or later and Linux. Unzip and run <code>vega.exe</code>, or extract the archive and run <code>./vega</code>; Linux needs the system libmpv (<code>libmpv2</code> on Debian and Ubuntu, <code>mpv-libs</code> on Fedora). The controls, plugins, AniList sync and Skip Intro work the same. Translated subtitles, frame previews and the Settings window are Mac-only for now.</p></div></details>
         <details><summary>Why does macOS say it can’t check Vega for malware?<i class="fi fi-rr-angle-small-down" aria-hidden="true"></i></summary><div><p>The beta isn’t notarised by Apple yet. Open it once, then go to System Settings › Privacy &amp; Security and click <b>Open Anyway</b>. You only do this once; updates install without it.</p></div></details>
         <details><summary>Can I use my mpv config and scripts?<i class="fi fi-rr-angle-small-down" aria-hidden="true"></i></summary><div><p>Yes. Vega reads <code>~/.config/vega/mpv.conf</code>, <code>input.conf</code> and any Lua or JavaScript scripts, and exposes mpv’s JSON IPC socket. See the <a href="https://github.com/diegoaybar/vega/blob/main/docs/PLUGINS.md">plugin guide</a>.</p></div></details>
         <details><summary>How do I know I’m on the latest version?<i class="fi fi-rr-angle-small-down" aria-hidden="true"></i></summary><div><p>Settings › General shows the installed version, the newest release and when that was last checked. <b>Vega › Check for Updates…</b> checks right away.</p></div></details>

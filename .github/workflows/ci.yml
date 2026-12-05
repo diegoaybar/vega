@@ -26,8 +26,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-      - name: Install libmpv
-        run: sudo apt-get update && sudo apt-get install -y libmpv-dev
+      - name: Install libmpv, and a virtual display for the smoke test
+        run: sudo apt-get update && sudo apt-get install -y libmpv-dev xvfb libgl1-mesa-dri
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
@@ -35,6 +35,16 @@ jobs:
       - run: cargo clippy --all-targets
       - run: cargo test
       - run: cargo build --release && ./target/release/vega --version
+      - name: Play a video
+        run: xvfb-run -a -s "-screen 0 1920x1080x24" python3 scripts/smoke-test.py target/release/vega smoke-linux.png
+      - run: sh scripts/package-portable.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: vega-linux
+          path: |
+            dist/*.tar.gz
+            smoke-linux.png
 
   windows:
     runs-on: windows-latest
@@ -57,3 +67,14 @@ jobs:
       - run: cargo clippy --all-targets
       - run: cargo test
       - run: cargo build --release; ./target/release/vega.exe --version | Write-Output
+      - name: Play a video
+        run: python scripts/smoke-test.py target/release/vega.exe smoke-windows.png
+      - run: sh scripts/package-portable.sh
+        shell: bash
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: vega-windows
+          path: |
+            dist/*.zip
+            smoke-windows.png
