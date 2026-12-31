@@ -170,7 +170,6 @@ impl Settings {
         let path = Self::path(config_dir);
         fs::write(&path, self.serialize())?;
         // It may hold a DeepL key, so only the user can read it.
-        #[cfg(unix)]
         fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
         Ok(())
     }

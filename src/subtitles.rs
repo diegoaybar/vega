@@ -44,7 +44,6 @@ pub fn decode(bytes: &[u8]) -> String {
     legacy_japanese(bytes).unwrap_or_else(|| String::from_utf8_lossy(bytes).into_owned())
 }
 
-#[cfg(target_os = "macos")]
 fn legacy_japanese(bytes: &[u8]) -> Option<String> {
     use objc2::rc::Retained;
     use objc2::{msg_send, AllocAnyThread};
@@ -58,11 +57,6 @@ fn legacy_japanese(bytes: &[u8]) -> Option<String> {
             return Some(s.to_string());
         }
     }
-    None
-}
-
-#[cfg(not(target_os = "macos"))]
-fn legacy_japanese(_bytes: &[u8]) -> Option<String> {
     None
 }
 
@@ -233,7 +227,6 @@ mod tests {
         assert_eq!(decode(&no_bom), "[Script Info]\n");
     }
 
-    #[cfg(target_os = "macos")]
     #[test]
     fn decodes_shift_jis() {
         // "はい" in Shift-JIS.

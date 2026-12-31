@@ -2,8 +2,7 @@
 
 Releases are automatic. `.github/workflows/release.yml` runs whenever
 `Cargo.toml` changes on `main`; if its version has no release yet, it builds
-macOS, Windows and Linux, checks them, and publishes `v<version>` only when all
-three succeed. Bumping the version is the whole job:
+the app, checks it, and publishes `v<version>` only when that succeeds. Bumping the version is the whole job:
 
 ```sh
 sed -i '' 's/^version = ".*"/version = "0.4.0"/' Cargo.toml
@@ -22,8 +21,6 @@ workflow by hand (Actions › Release › Run workflow).
 | `Vega-0.2.0.dmg` | people downloading from the website |
 | `Vega-0.2.0-arm64.zip` | the in-app updater |
 | `latest.txt` | the in-app updater's manifest (version, url, sha256) |
-| `Vega-0.2.0-windows-x86_64.zip` | Windows: `vega.exe`, `libmpv-2.dll` and the bundled plugins |
-| `vega-0.2.0-linux-x86_64.tar.gz` | Linux: `vega` and the bundled plugins; uses the system libmpv |
 
 Before publishing, the workflow unpacks the zip and checks that it holds an
 arm64 `Vega.app` with the icon, the right version, a valid signature, no links

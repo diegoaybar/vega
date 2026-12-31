@@ -1,46 +1,29 @@
-// The portable front end uses less of the shared code than the macOS one.
-#![cfg_attr(not(target_os = "macos"), allow(dead_code, unused_imports))]
-#![cfg_attr(windows, windows_subsystem = "windows")]
-
-#[cfg(target_os = "macos")]
 mod anilist;
 mod cli;
 mod config;
 mod deepl;
-#[cfg(unix)]
 mod discord;
 mod i18n;
 mod mpv;
 mod player;
-#[cfg(not(target_os = "macos"))]
-mod portable;
-#[cfg(target_os = "macos")]
 mod render;
 mod settings;
-#[cfg(target_os = "macos")]
 mod subtitles;
-#[cfg(target_os = "macos")]
 mod sys;
-#[cfg(target_os = "macos")]
 mod thumbs;
-#[cfg(target_os = "macos")]
 mod translate;
-#[cfg(target_os = "macos")]
 mod translation;
-#[cfg(target_os = "macos")]
 mod ui;
 mod updater;
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::ExitCode;
 
 use cli::{Command, PluginCommand};
 use config::{discover_plugins, Paths, DISABLED_MARKER};
 
 fn main() -> ExitCode {
-    #[cfg(windows)]
-    attach_console();
     let command = match cli::parse(std::env::args_os()) {
         Ok(c) => c,
         Err(e) => {
@@ -61,31 +44,14 @@ fn main() -> ExitCode {
         }
         Command::InstallShims(dir) => report(install_shims(dir.unwrap_or_else(|| paths.shims_dir.clone()))),
         Command::Plugins(sub) => report(plugins(sub, &paths)),
-        #[cfg(unix)]
         Command::DiscordIpc { app_id, state_file } => discord::run(&app_id, &state_file),
-        #[cfg(not(unix))]
-        Command::DiscordIpc { .. } => report(Err("Discord Rich Presence needs macOS or Linux".into())),
         Command::Play(options) => play(options, paths),
     }
 }
 
 fn play(options: cli::LaunchOptions, paths: Paths) -> ExitCode {
-    #[cfg(target_os = "macos")]
     let code = ui::run(options, paths);
-    #[cfg(not(target_os = "macos"))]
-    let code = portable::run(options, paths);
     ExitCode::from(code.clamp(0, 255) as u8)
-}
-
-/// A GUI program opens no console when double-clicked; reconnect to the one
-/// it was started from, if any, so command-line output still shows.
-#[cfg(windows)]
-fn attach_console() {
-    #[link(name = "kernel32")]
-    extern "system" {
-        fn AttachConsole(process_id: u32) -> i32;
-    }
-    unsafe { AttachConsole(u32::MAX) };
 }
 
 fn report(result: Result<(), String>) -> ExitCode {
@@ -107,7 +73,7 @@ fn install_shims(dir: PathBuf) -> Result<(), String> {
         if link.symlink_metadata().is_ok() {
             fs::remove_file(&link).map_err(|e| format!("{}: {e}", link.display()))?;
         }
-        symlink(&exe, &link).map_err(|e| format!("{}: {e}", link.display()))?;
+        std::os::unix::fs::symlink(&exe, &link).map_err(|e| format!("{}: {e}", link.display()))?;
     }
     let d = dir.display();
     println!("Created shims in {d}");
@@ -129,16 +95,6 @@ fn install_shims(dir: PathBuf) -> Result<(), String> {
     println!("kari (add to ~/.zshrc):\n    alias kari='KARI_PLAYER=mpv PATH=\"{d}:$PATH\" kari'\n");
     println!("Both tools then send their mpv/IINA arguments straight to Vega.");
     Ok(())
-}
-
-#[cfg(unix)]
-fn symlink(target: &Path, link: &Path) -> std::io::Result<()> {
-    std::os::unix::fs::symlink(target, link)
-}
-
-#[cfg(not(unix))]
-fn symlink(_target: &Path, _link: &Path) -> std::io::Result<()> {
-    Err(std::io::Error::other("symlinks are unsupported on this platform"))
 }
 
 fn plugins(sub: PluginCommand, paths: &Paths) -> Result<(), String> {
