@@ -129,6 +129,21 @@ define_class!(
             with_controller(|c| c.show_speed_menu(sender));
         }
 
+        #[unsafe(method(showAirPlayMenu:))]
+        fn show_airplay_menu(&self, sender: Option<&NSView>) {
+            with_controller(|c| c.show_airplay_menu(sender));
+        }
+
+        #[unsafe(method(openAirPlaySound:))]
+        fn open_airplay_sound(&self, _sender: Option<&AnyObject>) {
+            with_controller(super::controller::Controller::open_airplay_sound);
+        }
+
+        #[unsafe(method(openAirPlayScreen:))]
+        fn open_airplay_screen(&self, _sender: Option<&AnyObject>) {
+            with_controller(super::controller::Controller::open_airplay_screen);
+        }
+
         #[unsafe(method(selectSubtitle:))]
         fn select_subtitle(&self, sender: &NSMenuItem) {
             let id = sender.tag();

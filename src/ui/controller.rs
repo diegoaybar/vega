@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use objc2::rc::Retained;
-use objc2::runtime::{AnyClass, AnyObject, NSObject, Sel};
+use objc2::runtime::{AnyObject, NSObject, Sel};
 use objc2::{msg_send, sel, ClassType, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
     NSAlert, NSBackingStoreType, NSButton, NSControlSize, NSEvent, NSEventModifierFlags, NSMenu, NSMenuItem,
@@ -82,6 +82,8 @@ const POLL_INTERVAL: f64 = 0.25;
 const MARGIN: f64 = 14.0;
 const PILL_H: f64 = 30.0;
 const SLOT: f64 = 30.0;
+const SOUND_SETTINGS_URL: &str = "x-apple.systempreferences:com.apple.Sound-Settings.extension";
+const DISPLAY_SETTINGS_URL: &str = "x-apple.systempreferences:com.apple.Displays-Settings.extension";
 
 static WAKE_PENDING: AtomicBool = AtomicBool::new(false);
 
@@ -109,7 +111,7 @@ struct Ui {
     back_button: Retained<NSButton>,
     forward_button: Retained<NSButton>,
     float_button: Retained<NSButton>,
-    airplay: Option<Retained<NSView>>,
+    airplay_button: Retained<NSButton>,
     volume_button: Retained<NSButton>,
     volume: Retained<SliderView>,
     subs_button: Retained<NSButton>,
@@ -326,15 +328,9 @@ fn build_ui(mtm: MainThreadMarker, root: &RootView, bridge: &Bridge) -> Ui {
     let float_button =
         icon_button(mtm, "pip.enter", 15.0, WEIGHT_MEDIUM, target, sel!(toggleFloat:), tr(T::FloatOnTop));
     add_button(&top_left, &float_button);
-    let airplay = AnyClass::get(c"AVRoutePickerView").map(|cls| unsafe {
-        let alloc: objc2::rc::Allocated<NSView> = msg_send![cls, alloc];
-        let view: Retained<NSView> = msg_send![alloc, initWithFrame: rect(0.0, 0.0, SLOT, SLOT)];
-        let _: () = msg_send![&*view, setRoutePickerButtonBordered: false];
-        let white = objc2_app_kit::NSColor::whiteColor();
-        let _: () = msg_send![&*view, setRoutePickerButtonColor: &*white, forState: 0isize];
-        top_left.content.addSubview(&view);
-        view
-    });
+    let airplay_button =
+        icon_button(mtm, "airplayvideo", 15.0, WEIGHT_MEDIUM, target, sel!(showAirPlayMenu:), "AirPlay");
+    add_button(&top_left, &airplay_button);
 
     let top_right = glass_panel(mtm, PILL_H / 2.0);
     let volume = SliderView::new(mtm, SliderKind::Volume);
@@ -429,7 +425,7 @@ fn build_ui(mtm: MainThreadMarker, root: &RootView, bridge: &Bridge) -> Ui {
         back_button,
         forward_button,
         float_button,
-        airplay,
+        airplay_button,
         volume_button,
         volume,
         subs_button,
@@ -909,10 +905,7 @@ impl Controller {
         let top = if fullscreen { MARGIN + 4.0 } else { 34.0 };
         let ui = &self.ui;
 
-        let mut top_items: Vec<&NSView> = vec![&ui.float_button];
-        if let Some(a) = &ui.airplay {
-            top_items.push(a);
-        }
+        let top_items = [&ui.float_button, &ui.airplay_button];
         let tl_w = 8.0 + SLOT * top_items.len() as f64;
         ui.top_left.set_frame(rect(MARGIN, top, tl_w, PILL_H));
         for (i, v) in top_items.iter().enumerate() {
@@ -1559,6 +1552,23 @@ impl Controller {
             menu.addItem(&self.menu_item(&title, sel!(selectSpeed:), tag, (current - speed).abs() < 0.01));
         }
         self.popup(&menu, anchor);
+    }
+
+    /// AVKit's route picker only routes an `AVPlayer`, and mpv does the playing
+    /// here, so AirPlay is started from macOS. mpv follows the default output.
+    pub fn show_airplay_menu(&self, anchor: Option<&NSView>) {
+        let menu = NSMenu::new(self.mtm);
+        menu.addItem(&self.menu_item(tr(T::AirPlaySound), sel!(openAirPlaySound:), 0, false));
+        menu.addItem(&self.menu_item(tr(T::AirPlayScreen), sel!(openAirPlayScreen:), 0, false));
+        self.popup(&menu, anchor);
+    }
+
+    pub fn open_airplay_sound(&self) {
+        self.open_url(SOUND_SETTINGS_URL);
+    }
+
+    pub fn open_airplay_screen(&self) {
+        self.open_url(DISPLAY_SETTINGS_URL);
     }
 
     pub fn toggle_floating(&self) {

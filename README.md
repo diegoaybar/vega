@@ -99,7 +99,7 @@ mpv decodes and draws the video; everything around it is Vega's own:
   covered;
 * subtitle translation with Apple Translation or DeepL, read ahead of
   playback with a per-episode cache;
-* thumbnails on the seek bar, chapters, Now Playing and media keys, AirPlay,
+* thumbnails on the seek bar, chapters, Now Playing and media keys,
   the self-updater, the plugin system and the mpv/IINA-compatible command
   line that lets ani-cli and kari use Vega in their place.
 
