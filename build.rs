@@ -27,9 +27,7 @@ fn main() {
         }
     }
     println!("cargo:rustc-link-lib=dylib=mpv");
-    for framework in
-        ["CoreFoundation", "OpenGL", "IOSurface", "CoreGraphics", "QuartzCore", "IOKit", "MediaPlayer", "AVKit"]
-    {
+    for framework in ["CoreFoundation", "OpenGL", "IOSurface", "CoreGraphics", "QuartzCore", "IOKit", "MediaPlayer"] {
         println!("cargo:rustc-link-lib=framework={framework}");
     }
     build_swift_bridge();
