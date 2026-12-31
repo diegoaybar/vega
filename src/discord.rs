@@ -149,8 +149,10 @@ impl Connection {
 
     fn handshake(mut stream: UnixStream, app_id: &str) -> Result<Self, ConnectError> {
         let hello = format!(r#"{{"v":1,"client_id":"{app_id}"}}"#);
-        stream.write_all(&encode(OP_HANDSHAKE, &hello)).map_err(|_| ConnectError::Io)?;
+        // Set this before writing: Discord may reject and close right away, and
+        // macOS fails setsockopt with EINVAL once the peer has closed.
         stream.set_read_timeout(Some(Duration::from_secs(10))).map_err(|_| ConnectError::Io)?;
+        stream.write_all(&encode(OP_HANDSHAKE, &hello)).map_err(|_| ConnectError::Io)?;
         match read_frame(&mut stream) {
             Ok((OP_FRAME, body)) if body.contains("\"READY\"") => {}
             Ok((OP_CLOSE, body)) => return Err(ConnectError::Rejected(body)),
