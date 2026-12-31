@@ -1,8 +1,8 @@
 name: Release
 
 # A release builds itself whenever the version in Cargo.toml changes on main:
-# macOS, Windows and Linux are built and checked first, and the release is
-# published only if all three succeed. Run it by hand to retry a failed one.
+# the app is built and checked first, and the release is published only if that
+# succeeds. Run it by hand to retry a failed one.
 on:
   push:
     branches: [main]
@@ -111,42 +111,8 @@ jobs:
           name: dist-macos
           path: dist/*
 
-  portable:
-    name: release (${{ matrix.os }})
-    needs: version
-    if: needs.version.outputs.publish == 'true'
-    strategy:
-      matrix:
-        os: [ubuntu-24.04, windows-latest]
-    runs-on: ${{ matrix.os }}
-    env:
-      GH_TOKEN: ${{ github.token }}
-    steps:
-      - uses: actions/checkout@v7
-      - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libmpv-dev
-      - if: runner.os == 'Windows'
-        uses: ilammy/msvc-dev-cmd@v1
-      # Bash only for scripts: in Git Bash, Git's link.exe would shadow MSVC's linker.
-      - if: runner.os == 'Windows'
-        shell: bash
-        run: |
-          dir=$(sh scripts/libmpv-windows.sh)
-          echo "MPV_LIB_DIR=$dir" >> "$GITHUB_ENV"
-          echo "$dir" >> "$GITHUB_PATH"
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo test
-      - run: cargo build --release
-      - run: sh scripts/package-portable.sh
-        shell: bash
-      - uses: actions/upload-artifact@v7
-        with:
-          name: dist-${{ runner.os }}
-          path: dist/*
-
   publish:
-    needs: [version, macos, portable]
+    needs: [version, macos]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v8
@@ -170,10 +136,6 @@ jobs:
 
           Requires macOS 14 or later on Apple silicon. Already installed? Vega updates itself:
           **Vega › Check for Updates…**
-
-          **Windows and Linux (beta):** unzip **Vega-$version-windows-x86_64.zip** and run \`vega.exe\`,
-          or extract **vega-$version-linux-x86_64.tar.gz** and run \`./vega\` (needs libmpv: \`libmpv2\` on
-          Debian and Ubuntu, \`mpv-libs\` on Fedora).
 
           Using ani-cli? See https://diegoaybar.github.io/vega/ani-cli/
 

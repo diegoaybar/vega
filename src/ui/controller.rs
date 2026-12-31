@@ -259,7 +259,7 @@ fn configure_mpv(
     settings: &Settings,
     quality: Quality,
 ) -> Result<(), String> {
-    crate::player::pre_init(mpv, opts, paths, settings, quality, &[], Vec::new());
+    crate::player::pre_init(mpv, opts, paths, settings, quality);
     mpv.initialize().map_err(|e| e.to_string())?;
     mpv.set_option("vo", "libmpv").map_err(|e| e.to_string())?;
     crate::player::post_init(mpv, opts, paths);

@@ -1,4 +1,4 @@
-//! mpv setup shared by the macOS front end and the portable one.
+//! mpv options and scripts set around `mpv_initialize`.
 
 use crate::cli::LaunchOptions;
 use crate::config::{discover_plugins, Paths, Quality};
@@ -50,18 +50,9 @@ fn is_pre_init(name: &str) -> bool {
     name.starts_with("load-") || PRE_INIT_OPTIONS.contains(&name)
 }
 
-/// Everything set before `mpv_initialize`. `front_end` holds the options and
-/// scripts the calling front end needs on top of Vega's defaults.
-pub fn pre_init(
-    mpv: &Mpv,
-    opts: &LaunchOptions,
-    paths: &Paths,
-    settings: &Settings,
-    quality: Quality,
-    front_end: &[(&str, &str)],
-    mut scripts: Vec<String>,
-) {
-    for (k, v) in DEFAULT_OPTIONS.iter().chain(quality.mpv_options()).chain(front_end) {
+/// Everything set before `mpv_initialize`.
+pub fn pre_init(mpv: &Mpv, opts: &LaunchOptions, paths: &Paths, settings: &Settings, quality: Quality) {
+    for (k, v) in DEFAULT_OPTIONS.iter().chain(quality.mpv_options()) {
         let _ = mpv.set_option(k, v);
     }
     for (k, v) in settings.subtitle_options().into_iter().chain(settings.language_options()) {
@@ -70,19 +61,17 @@ pub fn pre_init(
     let _ = mpv.set_option("config-dir", &paths.config_dir.to_string_lossy());
     let _ = mpv.set_option("config", "yes");
     if opts.load_plugins {
-        scripts.extend(
-            discover_plugins(&paths.plugins_dir)
-                .into_iter()
-                .filter(|p| p.enabled)
-                .map(|p| p.dir.to_string_lossy().into_owned()),
-        );
-    }
-    // libmpv rejects the `-append` list suffix, so set the whole list at once
-    // (a later --script on the command line still appends to it).
-    if !scripts.is_empty() {
-        let separator = if cfg!(windows) { ";" } else { ":" };
-        if let Err(e) = mpv.set_option("scripts", &scripts.join(separator)) {
-            eprintln!("vega: plugins: {e}");
+        // libmpv rejects the `-append` list suffix, so set the whole list at once
+        // (a later --script on the command line still appends to it).
+        let scripts: Vec<String> = discover_plugins(&paths.plugins_dir)
+            .into_iter()
+            .filter(|p| p.enabled)
+            .map(|p| p.dir.to_string_lossy().into_owned())
+            .collect();
+        if !scripts.is_empty() {
+            if let Err(e) = mpv.set_option("scripts", &scripts.join(":")) {
+                eprintln!("vega: plugins: {e}");
+            }
         }
     }
     for (k, v) in opts.mpv_options.iter().filter(|(k, _)| is_pre_init(k)) {

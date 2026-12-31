@@ -5,7 +5,7 @@
 <h1 align="center">Vega</h1>
 
 <p align="center">
-  <b>A free video player for the Mac, built on mpv. Now in beta on Windows and Linux.</b><br>
+  <b>A free video player for the Mac, built on mpv.</b><br>
   Apple TV-style controls, hardware decoding, and one-command setup for ani-cli.
 </p>
 
@@ -13,7 +13,6 @@
   <a href="https://github.com/diegoaybar/vega/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/diegoaybar/vega?label=release&color=5b7cff"></a>
   <a href="https://github.com/diegoaybar/vega/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/diegoaybar/vega/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="macOS 14+ on Apple silicon" src="https://img.shields.io/badge/macOS-14%2B%20·%20Apple%20silicon-111?logo=apple">
-  <img alt="Windows and Linux in beta" src="https://img.shields.io/badge/Windows%20·%20Linux-beta-111">
   <a href="LICENSE"><img alt="License: GPL-3.0" src="https://img.shields.io/badge/license-GPL--3.0-blue"></a>
   <a href="https://github.com/diegoaybar/vega/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/diegoaybar/vega/total?color=8a6bff"></a>
 </p>
@@ -123,27 +122,13 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the details.
 
 Requires macOS 14 or later on Apple silicon.
 
-### Windows and Linux (beta)
-
-Releases from 0.3.1 on also carry `Vega-x.y.z-windows-x86_64.zip` (64-bit
-Windows 10 or later) and `vega-x.y.z-linux-x86_64.tar.gz`. Unzip and run
-`vega.exe`, or extract and run `./vega`. Linux needs the system libmpv
-(`libmpv2` on Debian and Ubuntu, `mpv-libs` on Fedora). Every CI run also
-builds both and plays a test video on them; the archives and a screenshot are
-attached to the run as `vega-windows` and `vega-linux`.
-
-There, mpv draws the window and Vega's controls come from a Lua script
-(`assets/vega.lua`) with the same layout. Plugins, AniList sync, Skip Intro and
-settings work the same; Discord presence works on Linux. Translated subtitles,
-frame previews on the scrub bar and the Settings window are macOS-only for now.
-
 ## Use with ani-cli and kari
 
 <p align="center">
   <img src="site/screens/show-info.webp" width="720" alt="Vega playing Serial Experiments Lain episode 10, with the show and episode under the controls and English subtitles">
 </p>
 
-On macOS, ani-cli opens IINA by default, and ani-cli's `--skip` only works with
+ani-cli opens IINA by default, and ani-cli's `--skip` only works with
 mpv. Point it at Vega's mpv shim and `--skip`, the episode title and subtitles
 all come through. [Why ani-cli users pick Vega →](https://diegoaybar.github.io/vega/ani-cli/)
 
@@ -176,12 +161,7 @@ sh scripts/package.sh          # target/Vega.app (links Homebrew's libmpv)
 sh scripts/package.sh --dist   # self-contained app + dmg + zip in dist/ (needs dylibbundler)
 ```
 
-On Linux, install `libmpv-dev` (or your distribution's equivalent) and run
-`cargo build --release`. On Windows, in a Visual Studio developer prompt with
-Git Bash, `sh scripts/libmpv-windows.sh` fetches libmpv and prints the folder
-to set as `MPV_LIB_DIR`; `scripts/package-portable.sh` packages either build.
-
-Set `MPV_LIB_DIR` if libmpv is somewhere unusual. Building for macOS needs the Xcode
+Set `MPV_LIB_DIR` if libmpv is somewhere unusual. Building needs the Xcode
 Command Line Tools with the macOS 26 SDK: `swift/Translate.swift` is compiled
 into a small static library, because Apple's Translation framework has no C or
 Objective-C API.
